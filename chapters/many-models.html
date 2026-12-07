@@ -1,0 +1,172 @@
+<div class="box learn">
+<p class="box-t">In this chapter you&#x27;ll learn</p>
+<ul>
+<li>How to connect to OpenAI, Claude, Gemini, Groq and others with the same code</li>
+<li>What <strong>reasoning effort</strong> does, with the coin and bookworm puzzles solved</li>
+<li>What <strong>OpenRouter</strong>, <strong>LangChain</strong> and <strong>LiteLLM</strong> are for</li>
+<li>How to compare models fairly</li>
+</ul>
+</div>
+<p><em>Course: Week 2 Day 1, first half.</em></p>
+<h2 id="many-models--1-one-client-per-provider">1. One client per provider</h2>
+<div class="hl"><pre><span></span><code><span class="n">openai</span> <span class="o">=</span> <span class="n">OpenAI</span><span class="p">()</span>
+<span class="n">anthropic</span> <span class="o">=</span> <span class="n">OpenAI</span><span class="p">(</span><span class="n">api_key</span><span class="o">=</span><span class="n">anthropic_api_key</span><span class="p">,</span> <span class="n">base_url</span><span class="o">=</span><span class="s2">&quot;https://api.anthropic.com/v1/&quot;</span><span class="p">)</span>
+<span class="n">gemini</span> <span class="o">=</span> <span class="n">OpenAI</span><span class="p">(</span><span class="n">api_key</span><span class="o">=</span><span class="n">google_api_key</span><span class="p">,</span> <span class="n">base_url</span><span class="o">=</span><span class="s2">&quot;https://generativelanguage.googleapis.com/v1beta/openai/&quot;</span><span class="p">)</span>
+<span class="n">groq</span> <span class="o">=</span> <span class="n">OpenAI</span><span class="p">(</span><span class="n">api_key</span><span class="o">=</span><span class="n">groq_api_key</span><span class="p">,</span> <span class="n">base_url</span><span class="o">=</span><span class="s2">&quot;https://api.groq.com/openai/v1&quot;</span><span class="p">)</span>
+<span class="n">openrouter</span> <span class="o">=</span> <span class="n">OpenAI</span><span class="p">(</span><span class="n">api_key</span><span class="o">=</span><span class="n">openrouter_api_key</span><span class="p">,</span> <span class="n">base_url</span><span class="o">=</span><span class="s2">&quot;https://openrouter.ai/api/v1&quot;</span><span class="p">)</span>
+<span class="n">ollama</span> <span class="o">=</span> <span class="n">OpenAI</span><span class="p">(</span><span class="n">api_key</span><span class="o">=</span><span class="s2">&quot;ollama&quot;</span><span class="p">,</span> <span class="n">base_url</span><span class="o">=</span><span class="s2">&quot;http://localhost:11434/v1&quot;</span><span class="p">)</span>
+</code></pre></div>
+
+<p>You <strong>don't need all these keys</strong>. Ollama is free, and Gemini, Groq and OpenRouter usually have free tiers. Skip any cell whose key you don't have.</p>
+<table>
+<thead>
+<tr>
+<th>Name</th>
+<th>What it is</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>OpenAI</strong></td>
+<td>GPT models</td>
+</tr>
+<tr>
+<td><strong>Anthropic</strong></td>
+<td>Claude models</td>
+</tr>
+<tr>
+<td><strong>Google</strong></td>
+<td>Gemini models</td>
+</tr>
+<tr>
+<td><strong>DeepSeek</strong></td>
+<td>Strong, cheap models from China, many of them open</td>
+</tr>
+<tr>
+<td><strong>Groq</strong> (with a q)</td>
+<td>A company with very fast chips that runs <em>open</em> models</td>
+</tr>
+<tr>
+<td><strong>Grok</strong> (with a k)</td>
+<td>The model made by xAI. Nothing to do with Groq!</td>
+</tr>
+<tr>
+<td><strong>OpenRouter</strong></td>
+<td>One key and one bill for hundreds of models</td>
+</tr>
+</tbody>
+</table>
+<p>The course prints <code>api_key[:8]</code>, only the first few characters. That's the right way to check a key loaded without showing it.</p>
+<h2 id="many-models--2-reasoning-effort">2. Reasoning effort</h2>
+<div class="hl"><pre><span></span><code><span class="n">response</span> <span class="o">=</span> <span class="n">openai</span><span class="o">.</span><span class="n">chat</span><span class="o">.</span><span class="n">completions</span><span class="o">.</span><span class="n">create</span><span class="p">(</span>
+    <span class="n">model</span><span class="o">=</span><span class="s2">&quot;gpt-6-luna&quot;</span><span class="p">,</span>
+    <span class="n">messages</span><span class="o">=</span><span class="n">easy_puzzle</span><span class="p">,</span>
+    <span class="n">reasoning_effort</span><span class="o">=</span><span class="s2">&quot;low&quot;</span>
+<span class="p">)</span>
+</code></pre></div>
+
+<p>On <code>gpt-6-luna</code> the values are <code>none</code>, <code>low</code>, <code>medium</code> (the default), <code>high</code>, <code>xhigh</code> and <code>max</code>. The course uses <code>"minimal"</code>, which belonged to the older GPT-5 models. Use <code>"none"</code> now.</p>
+<p>More effort = more hidden thinking tokens = slower and costlier, but better at hard problems.</p>
+<h3>Puzzle 1: the coins</h3>
+<p><em>You toss 2 coins. One of them is heads. What's the probability the other is tails?</em></p>
+<p>Two coins can land 4 ways: HH, HT, TH, TT. "One is heads" removes TT. Of the 3 left, two have a tail, so the answer is <strong>2/3</strong>. Quick guessers say 1/2.</p>
+<h3>Puzzle 2: the bookworm</h3>
+<p><em>Two volumes stand side by side. Pages are 2 cm thick per volume, each cover is 2 mm. A worm eats from the first page of volume 1 to the last page of volume 2. How far?</em></p>
+<p>Picture books on a shelf with the spines facing you. The <strong>first page</strong> of volume 1 is on its <strong>right</strong> side, touching volume 2. The <strong>last page</strong> of volume 2 is on its <strong>left</strong> side, touching volume 1. Only two covers are between them: <strong>4 mm</strong>.</p>
+<div class="box key">
+<p class="box-t">Why use puzzles like these?</p>
+<p>They look easy but punish fast guessing, so you can see reasoning help. One caution: famous puzzles are probably in the training data, so a model may be <em>remembering</em>. Test with your own questions.</p>
+</div>
+<p>The <strong>share or steal</strong> game in the notebook shows something else: models have different "personalities", because each company trains them differently.</p>
+<h2 id="many-models--3-the-providers-own-libraries">3. The providers' own libraries</h2>
+<div class="hl"><pre><span></span><code><span class="kn">from</span> <span class="nn">anthropic</span> <span class="kn">import</span> <span class="n">Anthropic</span>
+
+<span class="n">client</span> <span class="o">=</span> <span class="n">Anthropic</span><span class="p">()</span>
+<span class="n">response</span> <span class="o">=</span> <span class="n">client</span><span class="o">.</span><span class="n">messages</span><span class="o">.</span><span class="n">create</span><span class="p">(</span>
+    <span class="n">model</span><span class="o">=</span><span class="s2">&quot;claude-haiku-5-5&quot;</span><span class="p">,</span>
+    <span class="n">messages</span><span class="o">=</span><span class="p">[{</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;user&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="s2">&quot;Describe the color blue in 1 sentence&quot;</span><span class="p">}],</span>
+    <span class="n">max_tokens</span><span class="o">=</span><span class="mi">1000</span>
+<span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="nb">next</span><span class="p">(</span><span class="n">block</span><span class="o">.</span><span class="n">text</span> <span class="k">for</span> <span class="n">block</span> <span class="ow">in</span> <span class="n">response</span><span class="o">.</span><span class="n">content</span> <span class="k">if</span> <span class="n">block</span><span class="o">.</span><span class="n">type</span> <span class="o">==</span> <span class="s2">&quot;text&quot;</span><span class="p">))</span>
+</code></pre></div>
+
+<p>Differences from OpenAI's format: <strong><code>max_tokens</code> is required</strong>, the system prompt is a separate <code>system="..."</code> argument, and the reply is a list of blocks. The first block may be thinking, so we pick the text one.</p>
+<div class="box missing">
+<p class="box-t">What you lose through the compatible endpoint</p>
+<p>With Claude through the <code>OpenAI</code> client: <strong>no prompt caching</strong>, <code>reasoning_effort</code> is ignored, <code>response_format={"type": "json_object"}</code> gives a <strong>400 error</strong>, and on newer models so does a <code>temperature</code> below 1. It's great for comparing models. For a real Claude product, use the <code>anthropic</code> library.</p>
+</div>
+<h2 id="many-models--4-routers-and-frameworks">4. Routers and frameworks</h2>
+<table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>What it is</th>
+<th>Use it when</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>OpenRouter</strong></td>
+<td>A website that passes your call to many models</td>
+<td>You want to try many models with one key</td>
+</tr>
+<tr>
+<td><strong>LiteLLM</strong></td>
+<td>A small Python library: one <code>completion()</code> for everyone, with cost included</td>
+<td>You switch providers and want simple code</td>
+</tr>
+<tr>
+<td><strong>LangChain</strong></td>
+<td>A big framework with many ready parts</td>
+<td>You use its document loaders, retrievers or agents (Week 5)</td>
+</tr>
+</tbody>
+</table>
+<div class="hl"><pre><span></span><code><span class="kn">from</span> <span class="nn">litellm</span> <span class="kn">import</span> <span class="n">completion</span>
+
+<span class="n">response</span> <span class="o">=</span> <span class="n">completion</span><span class="p">(</span><span class="n">model</span><span class="o">=</span><span class="s2">&quot;openai/gpt-6-luna&quot;</span><span class="p">,</span> <span class="n">messages</span><span class="o">=</span><span class="n">tell_a_joke</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">response</span><span class="o">.</span><span class="n">choices</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">message</span><span class="o">.</span><span class="n">content</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">response</span><span class="o">.</span><span class="n">usage</span><span class="o">.</span><span class="n">total_tokens</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">response</span><span class="o">.</span><span class="n">_hidden_params</span><span class="p">[</span><span class="s2">&quot;response_cost&quot;</span><span class="p">])</span>
+</code></pre></div>
+
+<p>The model name is <code>provider/model</code>. If LiteLLM is older than the model, it won't know the price and the cost can be missing. Update it with <code>uv add --upgrade-package litellm litellm</code>.</p>
+<div class="box tip">
+<p class="box-t">Start without a framework</p>
+<p>You learn more from plain API calls, and bugs are easier to find. Add LangChain when you can say exactly what it saves you. Interviewers like hearing that.</p>
+</div>
+<h2 id="many-models--5-how-to-compare-models-fairly">5. How to compare models fairly</h2>
+<p>The notebook sends one joke to each model. That's fun, but not a test.</p>
+<ol>
+<li>Write <strong>10 to 20 real questions</strong> from your own project, with the answers you expect.</li>
+<li>Send exactly the <strong>same prompt</strong> to each model.</li>
+<li>Record <strong>correct answers, time and cost</strong>.</li>
+<li>Pick the <strong>cheapest model that passes</strong>.</li>
+</ol>
+<p>The <em>Safety &amp; evals</em> station has a small script for this.</p>
+<div class="quiz"><p class="quiz-h">Quick quiz</p>
+<div class="q" data-correct="1"><p class="qt">What's the difference between Groq and Grok?</p><div class="opts">
+<button class="opt" type="button" data-i="0">They're the same</button>
+<button class="opt" type="button" data-i="1">Groq is a company that runs open models fast; Grok is xAI's model</button>
+<button class="opt" type="button" data-i="2">Groq is the paid version of Grok</button>
+</div><p class="exp" hidden>Q for quick chips, K for xAI's model.</p></div>
+<div class="q" data-correct="0"><p class="qt">What does higher <code>reasoning_effort</code> usually cost you?</p><div class="opts">
+<button class="opt" type="button" data-i="0">More output tokens and more waiting</button>
+<button class="opt" type="button" data-i="1">Nothing</button>
+<button class="opt" type="button" data-i="2">A shorter context window</button>
+</div><p class="exp" hidden>Hidden thinking is billed as output.</p></div>
+<div class="q" data-correct="2"><p class="qt">Which is the best way to choose a model?</p><div class="opts">
+<button class="opt" type="button" data-i="0">Take the newest</button>
+<button class="opt" type="button" data-i="1">Ask it one joke</button>
+<button class="opt" type="button" data-i="2">Test several on your own questions and take the cheapest that passes</button>
+</div><p class="exp" hidden>Your task is the only benchmark that matters.</p></div>
+</div>
+<div class="box remember">
+<p class="box-t">Remember</p>
+<ul>
+<li>Same client, different <strong><code>base_url</code></strong> and key.</li>
+<li><code>reasoning_effort</code>: <strong>none</strong> for easy tasks, higher for hard ones.</li>
+<li><strong>LiteLLM</strong> = light, <strong>LangChain</strong> = heavy, <strong>OpenRouter</strong> = one key for many models.</li>
+<li>Compatible endpoints are handy but don't support everything.</li>
+</ul>
+</div>

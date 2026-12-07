@@ -1,0 +1,206 @@
+<div class="box learn">
+<p class="box-t">In this chapter you&#x27;ll learn</p>
+<ul>
+<li>What an <strong>endpoint</strong> is, and what the <code>openai</code> package really does</li>
+<li>How one client can talk to OpenAI, Gemini, Claude and Ollama</li>
+<li>How to run a model <strong>free on your own computer</strong></li>
+<li>How to read a raw API reply, including hidden <strong>reasoning tokens</strong></li>
+</ul>
+</div>
+<p><em>Course: Week 1 Day 2.</em></p>
+<h2 id="endpoints-ollama--1-what-happens-under-the-hood">1. What happens under the hood</h2>
+<p>An LLM call is an ordinary web request. An <strong>endpoint</strong> is the web address that accepts it. You can call it without the <code>openai</code> package:</p>
+<div class="hl"><pre><span></span><code><span class="kn">import</span> <span class="nn">requests</span>
+
+<span class="n">headers</span> <span class="o">=</span> <span class="p">{</span><span class="s2">&quot;Authorization&quot;</span><span class="p">:</span> <span class="sa">f</span><span class="s2">&quot;Bearer </span><span class="si">{</span><span class="n">api_key</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">,</span> <span class="s2">&quot;Content-Type&quot;</span><span class="p">:</span> <span class="s2">&quot;application/json&quot;</span><span class="p">}</span>
+<span class="n">payload</span> <span class="o">=</span> <span class="p">{</span>
+    <span class="s2">&quot;model&quot;</span><span class="p">:</span> <span class="s2">&quot;gpt-6-luna&quot;</span><span class="p">,</span>
+    <span class="s2">&quot;messages&quot;</span><span class="p">:</span> <span class="p">[{</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;user&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="s2">&quot;Tell me a fun fact&quot;</span><span class="p">}]</span>
+<span class="p">}</span>
+<span class="n">response</span> <span class="o">=</span> <span class="n">requests</span><span class="o">.</span><span class="n">post</span><span class="p">(</span><span class="s2">&quot;https://api.openai.com/v1/chat/completions&quot;</span><span class="p">,</span> <span class="n">headers</span><span class="o">=</span><span class="n">headers</span><span class="p">,</span> <span class="n">json</span><span class="o">=</span><span class="n">payload</span><span class="p">)</span>
+<span class="n">response</span><span class="o">.</span><span class="n">json</span><span class="p">()[</span><span class="s2">&quot;choices&quot;</span><span class="p">][</span><span class="mi">0</span><span class="p">][</span><span class="s2">&quot;message&quot;</span><span class="p">][</span><span class="s2">&quot;content&quot;</span><span class="p">]</span>
+</code></pre></div>
+
+<ul>
+<li><strong><code>headers</code></strong> carry your key. <code>Bearer</code> means <em>"whoever holds this key is allowed in"</em>.</li>
+<li><strong><code>payload</code></strong> is the data: which model, and the messages.</li>
+<li><strong><code>POST</code></strong> is the HTTP method for sending data, the same one you use in FastAPI.</li>
+<li>The reply is JSON, so you read it with <code>["choices"][0]...</code>.</li>
+</ul>
+<p>The <strong><code>openai</code> package is only a wrapper</strong> around this request. There's no AI inside it. It adds nicer Python objects, retries and streaming.</p>
+<div class="steps" role="img" aria-label="Diagram: Your Python then HTTPS POST then Provider&#x27;s servers then JSON reply"><div class="sbox"><b>Your Python</b><small><code>openai.chat.completions.create()</code></small></div><span class="sarrow" aria-hidden="true">→</span><div class="sbox"><b>HTTPS POST</b><small><code>/v1/chat/completions</code> + key + JSON</small></div><span class="sarrow" aria-hidden="true">→</span><div class="sbox"><b>Provider's servers</b><small>The model runs here, on GPUs</small></div><span class="sarrow" aria-hidden="true">→</span><div class="sbox"><b>JSON reply</b><small>Turned into <code>response.choices[0]…</code></small></div></div>
+<h2 id="endpoints-ollama--2-reading-a-real-reply">2. Reading a real reply</h2>
+<p>This is from my own notebook. The question was <em>"Tell me a fun fact"</em>:</p>
+<div class="hl"><pre><span></span><code><span class="p">{</span>
+<span class="w">  </span><span class="nt">&quot;model&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;gpt-5-nano-2025-08-07&quot;</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">&quot;choices&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[{</span>
+<span class="w">    </span><span class="nt">&quot;message&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">&quot;role&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;assistant&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;content&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;Bananas are berries, while strawberries aren&#39;t. ...&quot;</span><span class="p">},</span>
+<span class="w">    </span><span class="nt">&quot;finish_reason&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;stop&quot;</span>
+<span class="w">  </span><span class="p">}],</span>
+<span class="w">  </span><span class="nt">&quot;usage&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">&quot;prompt_tokens&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">11</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">&quot;completion_tokens&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">765</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">&quot;total_tokens&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">776</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">&quot;completion_tokens_details&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">&quot;reasoning_tokens&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">704</span><span class="p">}</span>
+<span class="w">  </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<ul>
+<li><strong><code>prompt_tokens: 11</code></strong>: what I sent.</li>
+<li><strong><code>completion_tokens: 765</code></strong>: what I paid for as output.</li>
+<li><strong><code>reasoning_tokens: 704</code></strong>: most of that output was hidden "thinking". Only about 61 tokens were for the visible answer.</li>
+</ul>
+<div class="box missing">
+<p class="box-t">Always look at `usage` and `finish_reason`</p>
+<p><strong>Reasoning models bill their hidden thinking as output.</strong> Here, 92% of the output tokens for a fun fact were invisible. For easy tasks, pass <code>reasoning_effort="none"</code> (on <code>gpt-6-luna</code>) or <code>"low"</code>.</p>
+<p><strong><code>finish_reason</code></strong> says why the model stopped:</p>
+<table>
+<thead>
+<tr>
+<th>Value</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>stop</code></td>
+<td>It finished normally</td>
+</tr>
+<tr>
+<td><code>length</code></td>
+<td>It hit the output limit, so the <strong>answer is cut off</strong></td>
+</tr>
+<tr>
+<td><code>tool_calls</code></td>
+<td>It wants you to run a tool (Week 2 Day 4)</td>
+</tr>
+<tr>
+<td><code>content_filter</code></td>
+<td>A safety filter stopped it</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h2 id="endpoints-ollama--3-one-client-many-companies">3. One client, many companies</h2>
+<p>OpenAI's format became so popular that other companies copied it. These are <strong>OpenAI-compatible endpoints</strong>. You keep the same client and change two things: <code>base_url</code> and <code>api_key</code>.</p>
+<div class="hl"><pre><span></span><code><span class="n">gemini</span> <span class="o">=</span> <span class="n">OpenAI</span><span class="p">(</span><span class="n">base_url</span><span class="o">=</span><span class="s2">&quot;https://generativelanguage.googleapis.com/v1beta/openai/&quot;</span><span class="p">,</span> <span class="n">api_key</span><span class="o">=</span><span class="n">google_api_key</span><span class="p">)</span>
+<span class="n">response</span> <span class="o">=</span> <span class="n">gemini</span><span class="o">.</span><span class="n">chat</span><span class="o">.</span><span class="n">completions</span><span class="o">.</span><span class="n">create</span><span class="p">(</span>
+    <span class="n">model</span><span class="o">=</span><span class="s2">&quot;gemini-3.1-flash-lite&quot;</span><span class="p">,</span>
+    <span class="n">messages</span><span class="o">=</span><span class="p">[{</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;user&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="s2">&quot;Tell me a fun fact&quot;</span><span class="p">}]</span>
+<span class="p">)</span>
+</code></pre></div>
+
+<p>The class is called <code>OpenAI</code>, but <strong>no OpenAI model is used</strong> here.</p>
+<div class="box analogy">
+<p class="box-t">Think of it like a phone charger</p>
+<p>USB-C became the standard, so one cable charges phones from many brands. The OpenAI format is the USB-C of LLMs. The plug fits everywhere, but a special feature of one brand may not work through it.</p>
+</div>
+<h2 id="endpoints-ollama--4-ollama-a-free-model-on-your-computer">4. Ollama: a free model on your computer</h2>
+<p><strong>Ollama</strong> downloads open models and serves them at <code>http://localhost:11434</code>. <code>localhost</code> means "this computer".</p>
+<div class="hl"><pre><span></span><code>ollama<span class="w"> </span>pull<span class="w"> </span>llama3.2
+ollama<span class="w"> </span>run<span class="w"> </span>llama3.2
+ollama<span class="w"> </span>list
+ollama<span class="w"> </span>serve
+</code></pre></div>
+
+<p><code>pull</code> downloads a model, <code>run</code> chats in the terminal, <code>list</code> shows what you have, and <code>serve</code> starts the server if it isn't running.</p>
+<div class="hl"><pre><span></span><code><span class="n">ollama</span> <span class="o">=</span> <span class="n">OpenAI</span><span class="p">(</span><span class="n">base_url</span><span class="o">=</span><span class="s2">&quot;http://localhost:11434/v1&quot;</span><span class="p">,</span> <span class="n">api_key</span><span class="o">=</span><span class="s2">&quot;ollama&quot;</span><span class="p">)</span>
+<span class="n">response</span> <span class="o">=</span> <span class="n">ollama</span><span class="o">.</span><span class="n">chat</span><span class="o">.</span><span class="n">completions</span><span class="o">.</span><span class="n">create</span><span class="p">(</span>
+    <span class="n">model</span><span class="o">=</span><span class="s2">&quot;llama3.2&quot;</span><span class="p">,</span>
+    <span class="n">messages</span><span class="o">=</span><span class="p">[{</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;user&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="s2">&quot;Tell me a fun fact&quot;</span><span class="p">}]</span>
+<span class="p">)</span>
+</code></pre></div>
+
+<p>The <code>api_key</code> can be any text. Ollama ignores it, but the client won't start without one.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Paid API</th>
+<th>Ollama</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Cost</td>
+<td>Per token</td>
+<td>Free (your electricity)</td>
+</tr>
+<tr>
+<td>Quality</td>
+<td>Highest</td>
+<td>Lower with small models</td>
+</tr>
+<tr>
+<td>Privacy</td>
+<td>Your data goes to the company</td>
+<td>Data stays on your computer</td>
+</tr>
+<tr>
+<td>Speed</td>
+<td>Usually fast</td>
+<td>Depends on your RAM and GPU</td>
+</tr>
+<tr>
+<td>Switched off by the company?</td>
+<td>Yes, as we just saw</td>
+<td>No</td>
+</tr>
+</tbody>
+</table>
+<div class="box warn">
+<p class="box-t">A small model can sound sure and be wrong</p>
+<p>My llama3.2 fun fact said honey lasts because enzymes <em>"break down its own antibacterial compounds"</em>. That's backwards: honey keeps because it has very little water, is acidic, and its enzymes <strong>help make</strong> an antibacterial substance. Check facts from any model, and from small ones most of all.</p>
+</div>
+<h2 id="endpoints-ollama--5-my-homework-a-local-summarizer">5. My homework: a local summarizer</h2>
+<p>My version fetches the page, cleans it and sends it to llama3.2:</p>
+<div class="hl"><pre><span></span><code><span class="k">def</span> <span class="nf">get_website_text</span><span class="p">(</span><span class="n">url</span><span class="p">):</span>
+    <span class="n">response</span> <span class="o">=</span> <span class="n">requests</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">url</span><span class="p">,</span> <span class="n">headers</span><span class="o">=</span><span class="p">{</span><span class="s2">&quot;User-Agent&quot;</span><span class="p">:</span> <span class="s2">&quot;Mozilla/5.0&quot;</span><span class="p">},</span> <span class="n">timeout</span><span class="o">=</span><span class="mi">10</span><span class="p">)</span>
+    <span class="n">response</span><span class="o">.</span><span class="n">raise_for_status</span><span class="p">()</span>
+    <span class="n">soup</span> <span class="o">=</span> <span class="n">BeautifulSoup</span><span class="p">(</span><span class="n">response</span><span class="o">.</span><span class="n">text</span><span class="p">,</span> <span class="s2">&quot;html.parser&quot;</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">tag</span> <span class="ow">in</span> <span class="n">soup</span><span class="p">([</span><span class="s2">&quot;script&quot;</span><span class="p">,</span> <span class="s2">&quot;style&quot;</span><span class="p">,</span> <span class="s2">&quot;nav&quot;</span><span class="p">,</span> <span class="s2">&quot;footer&quot;</span><span class="p">,</span> <span class="s2">&quot;header&quot;</span><span class="p">]):</span>
+        <span class="n">tag</span><span class="o">.</span><span class="n">decompose</span><span class="p">()</span>
+    <span class="k">return</span> <span class="n">soup</span><span class="o">.</span><span class="n">get_text</span><span class="p">(</span><span class="n">separator</span><span class="o">=</span><span class="s2">&quot; &quot;</span><span class="p">,</span> <span class="n">strip</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</code></pre></div>
+
+<p>It's good work: a timeout, an error check, and menus removed. The system prompt also says <em>"Do not add information that is not present in the text"</em>, which fights hallucination.</p>
+<div class="box missing">
+<p class="box-t">Long pages get silently cut in Ollama</p>
+<p>This function has no length limit, and Wikipedia pages are long. Ollama uses a limited context by default (<code>num_ctx</code>). Text that doesn't fit is <strong>dropped without an error</strong>, so the summary may miss part of the page. Two fixes:</p>
+<ol>
+<li>Cut the text yourself, for example <code>text[:8000]</code>.</li>
+<li>Make a model with a bigger window. Create a file called <code>Modelfile</code> with these two lines:</li>
+</ol>
+<div class="hl"><pre><span></span><code>FROM llama3.2
+PARAMETER num_ctx 8192
+</code></pre></div>
+
+<p>Then run <code>ollama create llama3.2-8k -f Modelfile</code> and use <code>model="llama3.2-8k"</code>. A bigger window needs more RAM.</p>
+</div>
+<div class="quiz"><p class="quiz-h">Quick quiz</p>
+<div class="q" data-correct="1"><p class="qt">What's inside the <code>openai</code> Python package?</p><div class="opts">
+<button class="opt" type="button" data-i="0">A small copy of GPT</button>
+<button class="opt" type="button" data-i="1">Code that sends web requests and reads the replies</button>
+<button class="opt" type="button" data-i="2">Your API key</button>
+</div><p class="exp" hidden>It's a client library. The model runs on the provider's servers.</p></div>
+<div class="q" data-correct="0"><p class="qt">What do you change to use Ollama instead of OpenAI?</p><div class="opts">
+<button class="opt" type="button" data-i="0"><code>base_url</code>, <code>api_key</code> and the model name</button>
+<button class="opt" type="button" data-i="1">The whole program</button>
+<button class="opt" type="button" data-i="2">The Python version</button>
+</div><p class="exp" hidden>The format is the same, so the rest of the code stays.</p></div>
+<div class="q" data-correct="2"><p class="qt"><code>finish_reason</code> is <code>length</code>. What does it mean?</p><div class="opts">
+<button class="opt" type="button" data-i="0">The answer is perfect</button>
+<button class="opt" type="button" data-i="1">The prompt was too short</button>
+<button class="opt" type="button" data-i="2">The answer was cut off by the output limit</button>
+</div><p class="exp" hidden>Raise the limit or ask for something shorter.</p></div>
+</div>
+<div class="box remember">
+<p class="box-t">Remember</p>
+<ul>
+<li>An LLM call is a <strong>POST request with JSON</strong>.</li>
+<li><code>base_url</code> + <code>api_key</code> + model name = a different provider.</li>
+<li>Ollama lives at <strong><code>http://localhost:11434/v1</code></strong>. Free and private.</li>
+<li>Read <strong><code>usage</code></strong> (cost) and <strong><code>finish_reason</code></strong> (was it complete?).</li>
+</ul>
+</div>

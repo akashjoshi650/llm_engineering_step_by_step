@@ -1,0 +1,197 @@
+<div class="box learn">
+<p class="box-t">In this chapter you&#x27;ll learn</p>
+<ul>
+<li>How an LLM writes: <strong>one token at a time</strong></li>
+<li>What parameters, training and transformers are, without maths</li>
+<li>What <strong>temperature</strong> does, with a live demo</li>
+<li>Base, chat and reasoning models, and what LLMs are bad at</li>
+</ul>
+</div>
+<p><em>Course: the Week 1 theory videos (no notebook), plus extra explanation.</em></p>
+<h2 id="inside-llm--1-it-predicts-the-next-token">1. It predicts the next token</h2>
+<p>An LLM does one thing: given some text, it works out <strong>how likely each possible next token is</strong>. One is picked, added to the text, and the whole thing runs again.</p>
+<div class="steps" role="img" aria-label="Diagram: &quot;The sky is&quot; then Model then Pick one then &quot;The sky is blue&quot;"><div class="sbox"><b>"The sky is"</b><small>Text so far</small></div><span class="sarrow" aria-hidden="true">→</span><div class="sbox"><b>Model</b><small>Scores every possible next token</small></div><span class="sarrow" aria-hidden="true">→</span><div class="sbox"><b>Pick one</b><small>"blue"</small></div><span class="sarrow" aria-hidden="true">→</span><div class="sbox"><b>"The sky is blue"</b><small>Feed it back in and repeat</small></div></div>
+<p>That's why answers appear word by word in ChatGPT. It's not an animation: the text is being made as you watch.</p>
+<div class="box analogy">
+<p class="box-t">Think of it like your phone keyboard</p>
+<p>Your keyboard suggests the next word from your last few. An LLM does the same, but it looks at thousands of words before choosing and has learned from a huge part of the internet.</p>
+</div>
+<h2 id="inside-llm--2-parameters-and-training">2. Parameters and training</h2>
+<ul>
+<li><strong>Parameters</strong> (or weights) are the numbers inside the model. Llama 3.2, the one you run, has about <strong>3 billion</strong>. The biggest models are believed to have over a trillion.</li>
+<li><strong>Training</strong> shows the model a huge amount of text, hides the next token, lets it guess, and nudges the numbers so the next guess is better. It repeats this trillions of times.</li>
+<li>After training, the numbers are <strong>frozen</strong>. Chatting with a model doesn't teach it anything.</li>
+<li>The <strong>training cut-off</strong> is the date its knowledge ends. It doesn't know today's date unless you tell it.</li>
+</ul>
+<p>You've built a neural network from scratch, so this will look familiar: forward pass, loss, backpropagation. An LLM is that idea at a giant scale.</p>
+<h2 id="inside-llm--3-the-transformer-and-attention">3. The transformer and attention</h2>
+<p>A <strong>transformer</strong> is the network design behind today's LLMs. Its key trick is <strong>attention</strong>: every token looks back at the earlier tokens and decides which ones matter.</p>
+<blockquote>
+<p>The <strong>trophy</strong> didn't fit in the <strong>suitcase</strong> because <strong>it</strong> was too big.</p>
+</blockquote>
+<p>What's "it"? Attention lets "it" look strongly at "trophy". Older designs like LSTMs read in order and slowly forgot. Attention can look straight back at any earlier word, and the work runs in parallel on GPUs.</p>
+<table>
+<thead>
+<tr>
+<th>Step</th>
+<th>What happens</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1. Tokenize</td>
+<td>Text becomes token numbers</td>
+</tr>
+<tr>
+<td>2. Embed</td>
+<td>Each number becomes a long list of numbers that captures meaning</td>
+</tr>
+<tr>
+<td>3. Attention layers</td>
+<td>Tokens share information, layer after layer</td>
+</tr>
+<tr>
+<td>4. Output</td>
+<td>A score for every token in the vocabulary</td>
+</tr>
+<tr>
+<td>5. Sample</td>
+<td>One token is chosen</td>
+</tr>
+</tbody>
+</table>
+<h2 id="inside-llm--4-temperature-how-adventurous-the-pick-is">4. Temperature: how adventurous the pick is</h2>
+<p>The model gives a probability to each token. <strong>Temperature</strong> changes how those probabilities are used.</p>
+<div class="demo" data-demo="temperature"></div>
+<table>
+<thead>
+<tr>
+<th>Temperature</th>
+<th>Effect</th>
+<th>Good for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>0</strong></td>
+<td>Takes the most likely token almost every time</td>
+<td>Extracting data, code, classification</td>
+</tr>
+<tr>
+<td><strong>About 0.7 to 1</strong></td>
+<td>Natural variety</td>
+<td>Chat, emails</td>
+</tr>
+<tr>
+<td><strong>Above 1</strong></td>
+<td>Surprising, sometimes nonsense</td>
+<td>Brainstorming, with care</td>
+</tr>
+</tbody>
+</table>
+<div class="box warn">
+<p class="box-t">Some new models don&#x27;t let you set it</p>
+<p>Many reasoning models reject or ignore <code>temperature</code>. Newer Claude models return a <strong>400 error</strong> for values below 1. If you get that error, remove the setting. Also, temperature 0 makes answers <em>steadier</em>, not <em>truer</em>, and not always identical.</p>
+</div>
+<h2 id="inside-llm--5-three-kinds-of-model">5. Three kinds of model</h2>
+<table>
+<thead>
+<tr>
+<th>Kind</th>
+<th>What it does</th>
+<th>Example use</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Base</strong></td>
+<td>Only continues text</td>
+<td>A starting point for fine-tuning (Weeks 6 and 7)</td>
+</tr>
+<tr>
+<td><strong>Chat / instruct</strong></td>
+<td>Trained further to follow instructions</td>
+<td>Most apps</td>
+</tr>
+<tr>
+<td><strong>Reasoning</strong></td>
+<td>Writes hidden thinking before it answers</td>
+<td>Maths, hard code, planning</td>
+</tr>
+</tbody>
+</table>
+<p>Two ways to get better answers have names you'll hear in Week 2:</p>
+<ul>
+<li><strong>Training-time scaling:</strong> make the model bigger or train it more.</li>
+<li><strong>Inference-time scaling:</strong> let it think longer when you ask. That's <code>reasoning_effort</code>. It costs more and takes longer.</li>
+</ul>
+<h2 id="inside-llm--6-what-llms-are-bad-at">6. What LLMs are bad at</h2>
+<table>
+<thead>
+<tr>
+<th>Weak spot</th>
+<th>Why</th>
+<th>What you do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Recent facts</td>
+<td>Knowledge ends at the cut-off</td>
+<td>Put facts in the prompt, or add a search tool</td>
+</tr>
+<tr>
+<td>Your private data</td>
+<td>It never saw it</td>
+<td>RAG (Week 5) or tools</td>
+</tr>
+<tr>
+<td>Exact arithmetic</td>
+<td>It predicts digits, it doesn't calculate</td>
+<td>Give it a calculator tool</td>
+</tr>
+<tr>
+<td>Counting letters</td>
+<td>It sees tokens, not letters</td>
+<td>Use normal code</td>
+</tr>
+<tr>
+<td>Knowing it's wrong</td>
+<td>It always writes something likely</td>
+<td>Check with code, tests or a person</td>
+</tr>
+</tbody>
+</table>
+<h2 id="inside-llm--7-choosing-a-model">7. Choosing a model</h2>
+<ol>
+<li><strong>Start cheap.</strong> Try a small model first. Move up only if it fails your tests.</li>
+<li><strong>Is the data private?</strong> Then run an open model yourself.</li>
+<li><strong>Is it a hard thinking task?</strong> Use a reasoning model.</li>
+<li><strong>How fast must it be?</strong> Users notice waits of more than a second or two.</li>
+<li><strong>How long is the input?</strong> Check the context window.</li>
+</ol>
+<div class="quiz"><p class="quiz-h">Quick quiz</p>
+<div class="q" data-correct="1"><p class="qt">How does an LLM write a paragraph?</p><div class="opts">
+<button class="opt" type="button" data-i="0">It finds one in a database</button>
+<button class="opt" type="button" data-i="1">It predicts one token, adds it, and repeats</button>
+<button class="opt" type="button" data-i="2">It writes the last sentence first</button>
+</div><p class="exp" hidden>One token at a time, always using everything so far.</p></div>
+<div class="q" data-correct="1"><p class="qt">Does the model learn from your chats as you talk?</p><div class="opts">
+<button class="opt" type="button" data-i="0">Yes, instantly</button>
+<button class="opt" type="button" data-i="1">No, its weights are frozen</button>
+</div><p class="exp" hidden>It seems to remember because the earlier messages are sent again. That's the next station.</p></div>
+<div class="q" data-correct="0"><p class="qt">Which temperature suits pulling a date out of an invoice?</p><div class="opts">
+<button class="opt" type="button" data-i="0">0</button>
+<button class="opt" type="button" data-i="1">1</button>
+<button class="opt" type="button" data-i="2">1.8</button>
+</div><p class="exp" hidden>You want the most likely, steady answer.</p></div>
+</div>
+<div class="box remember">
+<p class="box-t">Remember</p>
+<ul>
+<li>An LLM is a <strong>next-token predictor</strong>.</li>
+<li>Weights are <strong>frozen</strong> after training, and knowledge has a <strong>cut-off date</strong>.</li>
+<li><strong>Attention</strong> lets each token look back at every earlier token.</li>
+<li>Temperature: low = steady, high = varied. It doesn't control truth.</li>
+</ul>
+</div>

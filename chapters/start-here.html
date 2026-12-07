@@ -1,0 +1,258 @@
+<div class="box learn">
+<p class="box-t">In this chapter you&#x27;ll learn</p>
+<ul>
+<li>What LLM engineering is, and what you build in Weeks 1 and 2</li>
+<li><strong>Which model names in the course no longer work, and what to type instead</strong></li>
+<li>How the project is set up: <code>uv</code>, <code>.venv</code>, <code>.env</code> and the notebook kernel</li>
+<li>The words you'll hear all the time: LLM, prompt, token, API, inference</li>
+</ul>
+</div>
+<p>These are my notes for Ed Donner's <strong>LLM Engineering</strong> course. They follow the notebooks in <code>week1</code> and <code>week2</code>, explain every idea in plain words, and add what the course leaves out. If you know basic Python, you're ready.</p>
+<h2 id="start-here--read-this-first-model-names-that-changed">Read this first: model names that changed</h2>
+<p>AI companies switch old models off. The course was recorded earlier, so some names in the notebooks give a <strong>"model not found"</strong> error. Checked on <strong>7 December 2026</strong>:</p>
+<table>
+<thead>
+<tr>
+<th>The notebook says</th>
+<th>Status</th>
+<th>Type this instead</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>gpt-5-nano</code></td>
+<td>Off from <strong>11 Dec 2026</strong></td>
+<td><code>gpt-6-luna</code></td>
+</tr>
+<tr>
+<td><code>gpt-5-mini</code></td>
+<td>Off from <strong>11 Dec 2026</strong></td>
+<td><code>gpt-6.1-terra</code>, or the cheaper <code>gpt-6-luna</code></td>
+</tr>
+<tr>
+<td><code>gpt-5</code></td>
+<td>Off from <strong>11 Dec 2026</strong></td>
+<td><code>gpt-6.2-sol</code></td>
+</tr>
+<tr>
+<td><code>gpt-4.1-nano</code></td>
+<td><strong>Already off</strong></td>
+<td><code>gpt-6-luna</code></td>
+</tr>
+<tr>
+<td><code>gpt-4.1-mini</code>, <code>gpt-4o-mini</code></td>
+<td>Off from <strong>14 Jan 2027</strong></td>
+<td><code>gpt-6-luna</code></td>
+</tr>
+<tr>
+<td><code>gpt-image-1-mini</code></td>
+<td><strong>Already off</strong> (1 Dec 2026)</td>
+<td><code>gpt-image-2.6-flare</code> or <code>gpt-image-2.6-sunburst</code></td>
+</tr>
+<tr>
+<td><code>gpt-4o-mini-tts</code></td>
+<td>Off from <strong>6 Jan 2027</strong></td>
+<td>See the Images &amp; voice station</td>
+</tr>
+<tr>
+<td><code>claude-sonnet-4-5-20250929</code></td>
+<td><strong>Already off</strong> (30 Nov 2026)</td>
+<td><code>claude-sonnet-5-5</code>, or the cheaper <code>claude-haiku-5-5</code></td>
+</tr>
+<tr>
+<td><code>gemini-3.1-flash-lite</code></td>
+<td>Works until May 2027</td>
+<td>No change needed</td>
+</tr>
+<tr>
+<td><code>llama3.2</code> in Ollama</td>
+<td><strong>Always works</strong></td>
+<td>It's a file on your own computer</td>
+</tr>
+</tbody>
+</table>
+<div class="box tip">
+<p class="box-t">Put the name in one place</p>
+<p>Write <code>MODEL = "gpt-6-luna"</code> once at the top of the notebook and use <code>model=MODEL</code> everywhere. Next time a model is switched off, you change one line.</p>
+</div>
+<div class="box warn">
+<p class="box-t">GPT-6 Luna needs one extra setting for tools</p>
+<p>With <code>gpt-6-luna</code>, tool calling through <code>chat.completions</code> only works if you also pass <strong><code>reasoning_effort="none"</code></strong>. You'll need this in Week 2 Day 4.</p>
+</div>
+<h2 id="start-here--llm-engineering-in-one-minute">LLM engineering in one minute</h2>
+<p>An <strong>LLM</strong> (large language model) is a program that reads text and predicts what comes next. Companies like OpenAI, Anthropic, Google and Meta train them. <strong>You don't train one.</strong> You build useful software around it: choose a model, send it the right text, give it data and tools, check the answer, and keep cost low.</p>
+<div class="steps" role="img" aria-label="Diagram: Your code then LLM then Your code"><div class="sbox"><b>Your code</b><small>Collects the data and writes the prompt</small></div><span class="sarrow" aria-hidden="true">→</span><div class="sbox"><b>LLM</b><small>Reads it, writes an answer</small></div><span class="sarrow" aria-hidden="true">→</span><div class="sbox"><b>Your code</b><small>Checks the answer, shows it or acts on it</small></div></div>
+<div class="box analogy">
+<p class="box-t">Think of it like hiring a brilliant new intern</p>
+<p>The intern has read almost everything, but knows nothing about <em>your</em> company and forgets every conversation the moment it ends. Your job is to give clear instructions (<strong>the prompt</strong>), hand over the right papers (<strong>context</strong>), give them a phone to call other departments (<strong>tools</strong>), and check their work (<strong>evals</strong>).</p>
+</div>
+<h2 id="start-here--what-you-build">What you build</h2>
+<table>
+<thead>
+<tr>
+<th>When</th>
+<th>Project</th>
+<th>Main idea</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Week 1 Day 1</td>
+<td>Website summarizer</td>
+<td>Your first API call</td>
+</tr>
+<tr>
+<td>Week 1 Day 2</td>
+<td>The same, free and local</td>
+<td>Endpoints and Ollama</td>
+</tr>
+<tr>
+<td>Week 1 Day 4</td>
+<td>Token and memory experiments</td>
+<td>Every call starts from zero</td>
+</tr>
+<tr>
+<td>Week 1 Day 5</td>
+<td>Company brochure maker</td>
+<td>JSON, two calls in a chain, streaming</td>
+</tr>
+<tr>
+<td>Week 2 Day 1</td>
+<td>Two chatbots arguing</td>
+<td>Many models, message history</td>
+</tr>
+<tr>
+<td>Week 2 Day 2</td>
+<td>Web UIs</td>
+<td>Gradio</td>
+</tr>
+<tr>
+<td>Week 2 Day 3</td>
+<td>Shop assistant</td>
+<td>A real chatbot</td>
+</tr>
+<tr>
+<td>Week 2 Day 4</td>
+<td>Airline assistant</td>
+<td>Tool calling with a database</td>
+</tr>
+<tr>
+<td>Week 2 Day 5</td>
+<td>Assistant that draws and talks</td>
+<td>Images, audio, <code>gr.Blocks</code></td>
+</tr>
+</tbody>
+</table>
+<p>Week 1 Day 3 and some other days are video only, so they have no notebook. Their ideas are in the <em>Inside an LLM</em> station.</p>
+<h2 id="start-here--the-setup-explained">The setup, explained</h2>
+<table>
+<thead>
+<tr>
+<th>Thing</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>uv</code></strong></td>
+<td>Installs Python packages, very fast. <code>uv sync</code> reads <code>pyproject.toml</code> and installs everything.</td>
+</tr>
+<tr>
+<td><strong><code>.venv</code></strong></td>
+<td>A folder with this project's own Python and packages, so projects don't break each other.</td>
+</tr>
+<tr>
+<td><strong>Kernel</strong></td>
+<td>The Python that runs your notebook. Always pick the <code>.venv</code> one.</td>
+</tr>
+<tr>
+<td><strong><code>.env</code></strong></td>
+<td>A text file with your secret keys. Git ignores it, so it never gets uploaded.</td>
+</tr>
+<tr>
+<td><strong><code>load_dotenv(override=True)</code></strong></td>
+<td>Reads <code>.env</code> into your program. <code>override=True</code> means the file wins over older values.</td>
+</tr>
+</tbody>
+</table>
+<div class="hl"><pre><span></span><code>OPENAI_API_KEY=sk-proj-your-key-here
+OLLAMA_BASE_URL=http://localhost:11434/v1
+</code></pre></div>
+
+<div class="box warn">
+<p class="box-t">A key is like an ATM PIN</p>
+<p>Anyone with your API key can spend your money. Never paste it in code, screenshots, videos or GitHub. If it leaks, delete it on the provider's website straight away and make a new one. Set a small monthly spending limit too.</p>
+</div>
+<h2 id="start-here--the-words-you-ll-hear-all-the-time">The words you'll hear all the time</h2>
+<table>
+<thead>
+<tr>
+<th>Word</th>
+<th>Simple meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Prompt</strong></td>
+<td>The text you send to the model</td>
+</tr>
+<tr>
+<td><strong>Token</strong></td>
+<td>A small piece of text, often part of a word. You pay per token.</td>
+</tr>
+<tr>
+<td><strong>Inference</strong></td>
+<td>Running a trained model to get an answer</td>
+</tr>
+<tr>
+<td><strong>Frontier model</strong></td>
+<td>One of the strongest models available, usually paid</td>
+</tr>
+<tr>
+<td><strong>Open model</strong></td>
+<td>A model you can download and run yourself, like Llama</td>
+</tr>
+<tr>
+<td><strong>Context window</strong></td>
+<td>The most tokens a model can handle in one call</td>
+</tr>
+<tr>
+<td><strong>API</strong></td>
+<td>A way for your code to ask another program to do something</td>
+</tr>
+</tbody>
+</table>
+<h2 id="start-here--how-each-station-works">How each station works</h2>
+<ul>
+<li><strong>"Think of it like…"</strong> explains an idea with everyday life.</li>
+<li><strong>"Not in the course"</strong> (purple) adds something Ed hasn't covered yet but you need for real work.</li>
+<li><strong>"Things that broke"</strong> shows real mistakes from my own notebooks.</li>
+<li><strong>Live demos</strong> run in your browser. They use prepared answers, so they're free and need no key.</li>
+<li><strong>Code in the Extras line</strong> was run against a pretend LLM server to check that it works.</li>
+</ul>
+<div class="quiz"><p class="quiz-h">Quick quiz</p>
+<div class="q" data-correct="1"><p class="qt">What does an LLM engineer mostly do?</p><div class="opts">
+<button class="opt" type="button" data-i="0">Train huge models from zero</button>
+<button class="opt" type="button" data-i="1">Build software around models that already exist</button>
+<button class="opt" type="button" data-i="2">Design computer chips</button>
+</div><p class="exp" hidden>You choose the model, write prompts, add data and tools, then check quality and cost.</p></div>
+<div class="q" data-correct="1"><p class="qt">Your notebook says "model not found" for <code>gpt-4.1-nano</code>. What's the likely reason?</p><div class="opts">
+<button class="opt" type="button" data-i="0">Your internet is slow</button>
+<button class="opt" type="button" data-i="1">The model was switched off</button>
+<button class="opt" type="button" data-i="2">Your prompt is too long</button>
+</div><p class="exp" hidden>It was switched off on 23 October 2026. Change the model name.</p></div>
+<div class="q" data-correct="2"><p class="qt">Where should your API key live?</p><div class="opts">
+<button class="opt" type="button" data-i="0">In the first notebook cell</button>
+<button class="opt" type="button" data-i="1">In the README</button>
+<button class="opt" type="button" data-i="2">In the <code>.env</code> file</button>
+</div><p class="exp" hidden><code>.env</code> stays on your computer because Git ignores it.</p></div>
+</div>
+<div class="box remember">
+<p class="box-t">Remember</p>
+<ul>
+<li>LLM engineering = building software <strong>around</strong> a model.</li>
+<li>Old model names stop working. Keep the name in <strong>one variable</strong>.</li>
+<li>For tools with <code>gpt-6-luna</code>, add <strong><code>reasoning_effort="none"</code></strong>.</li>
+<li>Keys live in <strong><code>.env</code></strong>, never in code.</li>
+</ul>
+</div>

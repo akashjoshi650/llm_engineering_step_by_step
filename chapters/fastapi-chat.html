@@ -1,0 +1,183 @@
+<div class="box learn">
+<p class="box-t">In this chapter you&#x27;ll learn</p>
+<ul>
+<li>Why a product needs a backend between the browser and the LLM</li>
+<li>How to build a streaming <code>/chat</code> endpoint with FastAPI</li>
+<li>How to read the stream in React</li>
+<li>What else is needed before real users arrive</li>
+</ul>
+</div>
+<p><em>Extra station. It joins this course with my FastAPI and React notes.</em></p>
+<h2 id="fastapi-chat--1-why-not-just-gradio">1. Why not just Gradio?</h2>
+<p>Gradio is great for demos. A product needs your own design, logins, a database and many users. The usual shape is:</p>
+<div class="steps" role="img" aria-label="Diagram: React then FastAPI then LLM then FastAPI → React"><div class="sbox"><b>React</b><small>The chat page</small></div><span class="sarrow" aria-hidden="true">→</span><div class="sbox"><b>FastAPI</b><small>Key, rules, login, limits</small></div><span class="sarrow" aria-hidden="true">→</span><div class="sbox"><b>LLM</b><small>OpenAI or Ollama</small></div><span class="sarrow" aria-hidden="true">→</span><div class="sbox"><b>FastAPI → React</b><small>Text streams back, piece by piece</small></div></div>
+<div class="box warn">
+<p class="box-t">Never call the LLM straight from React</p>
+<p>Everything in the browser is visible: press F12 and anyone can read your API key. <strong>The key and the system prompt stay on the server.</strong></p>
+</div>
+<h2 id="fastapi-chat--2-the-backend">2. The backend</h2>
+<div class="hl"><pre><span></span><code><span class="sd">&quot;&quot;&quot;Run:  uvicorn chat_api:app --reload   then open http://127.0.0.1:8000/docs&quot;&quot;&quot;</span>
+<span class="kn">import</span> <span class="nn">os</span>
+<span class="kn">from</span> <span class="nn">typing</span> <span class="kn">import</span> <span class="n">Literal</span>
+
+<span class="kn">from</span> <span class="nn">fastapi</span> <span class="kn">import</span> <span class="n">FastAPI</span>
+<span class="kn">from</span> <span class="nn">fastapi.middleware.cors</span> <span class="kn">import</span> <span class="n">CORSMiddleware</span>
+<span class="kn">from</span> <span class="nn">fastapi.responses</span> <span class="kn">import</span> <span class="n">StreamingResponse</span>
+<span class="kn">from</span> <span class="nn">openai</span> <span class="kn">import</span> <span class="n">AsyncOpenAI</span><span class="p">,</span> <span class="n">OpenAIError</span>
+<span class="kn">from</span> <span class="nn">pydantic</span> <span class="kn">import</span> <span class="n">BaseModel</span><span class="p">,</span> <span class="n">Field</span>
+
+<span class="n">BASE_URL</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">getenv</span><span class="p">(</span><span class="s2">&quot;LLM_BASE_URL&quot;</span><span class="p">,</span> <span class="s2">&quot;http://localhost:11434/v1&quot;</span><span class="p">)</span>
+<span class="n">MODEL</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">getenv</span><span class="p">(</span><span class="s2">&quot;LLM_MODEL&quot;</span><span class="p">,</span> <span class="s2">&quot;llama3.2&quot;</span><span class="p">)</span>
+<span class="n">client</span> <span class="o">=</span> <span class="n">AsyncOpenAI</span><span class="p">(</span><span class="n">base_url</span><span class="o">=</span><span class="n">BASE_URL</span><span class="p">,</span> <span class="n">api_key</span><span class="o">=</span><span class="n">os</span><span class="o">.</span><span class="n">getenv</span><span class="p">(</span><span class="s2">&quot;LLM_API_KEY&quot;</span><span class="p">,</span> <span class="s2">&quot;ollama&quot;</span><span class="p">),</span> <span class="n">timeout</span><span class="o">=</span><span class="mi">60</span><span class="p">)</span>
+
+<span class="n">SYSTEM</span> <span class="o">=</span> <span class="s2">&quot;You are a helpful assistant for an Airline called FlightAI. Give short, courteous answers.&quot;</span>
+
+<span class="n">app</span> <span class="o">=</span> <span class="n">FastAPI</span><span class="p">()</span>
+<span class="n">app</span><span class="o">.</span><span class="n">add_middleware</span><span class="p">(</span><span class="n">CORSMiddleware</span><span class="p">,</span> <span class="n">allow_origins</span><span class="o">=</span><span class="p">[</span><span class="s2">&quot;http://localhost:5173&quot;</span><span class="p">],</span> <span class="n">allow_methods</span><span class="o">=</span><span class="p">[</span><span class="s2">&quot;POST&quot;</span><span class="p">],</span> <span class="n">allow_headers</span><span class="o">=</span><span class="p">[</span><span class="s2">&quot;*&quot;</span><span class="p">])</span>
+
+
+<span class="k">class</span> <span class="nc">Message</span><span class="p">(</span><span class="n">BaseModel</span><span class="p">):</span>
+    <span class="n">role</span><span class="p">:</span> <span class="n">Literal</span><span class="p">[</span><span class="s2">&quot;user&quot;</span><span class="p">,</span> <span class="s2">&quot;assistant&quot;</span><span class="p">]</span>          <span class="c1"># the browser may not send &quot;system&quot;</span>
+    <span class="n">content</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span><span class="n">min_length</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">max_length</span><span class="o">=</span><span class="mi">4000</span><span class="p">)</span>
+
+
+<span class="k">class</span> <span class="nc">ChatRequest</span><span class="p">(</span><span class="n">BaseModel</span><span class="p">):</span>
+    <span class="n">messages</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Message</span><span class="p">]</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span><span class="n">min_length</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">max_length</span><span class="o">=</span><span class="mi">20</span><span class="p">)</span>
+
+
+<span class="nd">@app</span><span class="o">.</span><span class="n">post</span><span class="p">(</span><span class="s2">&quot;/chat&quot;</span><span class="p">)</span>
+<span class="k">async</span> <span class="k">def</span> <span class="nf">chat</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="n">ChatRequest</span><span class="p">):</span>
+    <span class="n">messages</span> <span class="o">=</span> <span class="p">[{</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;system&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="n">SYSTEM</span><span class="p">}]</span> <span class="o">+</span> <span class="p">[</span><span class="n">m</span><span class="o">.</span><span class="n">model_dump</span><span class="p">()</span> <span class="k">for</span> <span class="n">m</span> <span class="ow">in</span> <span class="n">request</span><span class="o">.</span><span class="n">messages</span><span class="p">]</span>
+
+    <span class="k">async</span> <span class="k">def</span> <span class="nf">pieces</span><span class="p">():</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">stream</span> <span class="o">=</span> <span class="k">await</span> <span class="n">client</span><span class="o">.</span><span class="n">chat</span><span class="o">.</span><span class="n">completions</span><span class="o">.</span><span class="n">create</span><span class="p">(</span><span class="n">model</span><span class="o">=</span><span class="n">MODEL</span><span class="p">,</span> <span class="n">messages</span><span class="o">=</span><span class="n">messages</span><span class="p">,</span> <span class="n">stream</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+            <span class="k">async</span> <span class="k">for</span> <span class="n">chunk</span> <span class="ow">in</span> <span class="n">stream</span><span class="p">:</span>
+                <span class="k">if</span> <span class="n">chunk</span><span class="o">.</span><span class="n">choices</span> <span class="ow">and</span> <span class="n">chunk</span><span class="o">.</span><span class="n">choices</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">delta</span><span class="o">.</span><span class="n">content</span><span class="p">:</span>
+                    <span class="k">yield</span> <span class="n">chunk</span><span class="o">.</span><span class="n">choices</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">delta</span><span class="o">.</span><span class="n">content</span>
+        <span class="k">except</span> <span class="n">OpenAIError</span><span class="p">:</span>
+            <span class="k">yield</span> <span class="s2">&quot;</span><span class="se">\n</span><span class="s2">[Sorry, the AI service had a problem. Please try again.]&quot;</span>
+
+    <span class="k">return</span> <span class="n">StreamingResponse</span><span class="p">(</span><span class="n">pieces</span><span class="p">(),</span> <span class="n">media_type</span><span class="o">=</span><span class="s2">&quot;text/plain&quot;</span><span class="p">)</span>
+</code></pre></div>
+<p>Piece by piece:</p>
+<ul>
+<li><strong><code>AsyncOpenAI</code></strong>: while one user's answer is being written, the server can look after others.</li>
+<li><strong><code>os.getenv("LLM_BASE_URL", ...)</code></strong>: Ollama by default. For OpenAI, set three variables and leave the code alone.</li>
+<li><strong><code>Literal["user", "assistant"]</code></strong>: the browser <strong>can't send a <code>system</code> message</strong>. Anyone who tries gets a 422 error. Without this, a visitor could rewrite your bot's rules.</li>
+<li><strong><code>max_length</code></strong>: limits the size of each message and the number of messages, so nobody can send a whole book on your bill.</li>
+<li><strong><code>pieces()</code></strong> is an async generator. It yields <strong>only the new text</strong>, because the browser adds the pieces together. This is the opposite of Gradio!</li>
+<li><strong><code>StreamingResponse</code></strong> sends each piece as soon as it exists.</li>
+<li><strong>Why <code>except</code> inside the generator?</strong> Once streaming starts, the 200 status has already been sent, so a late error can only be shown as text.</li>
+</ul>
+<p>Run it, with the packages installed (<code>uv add fastapi uvicorn openai</code>):</p>
+<div class="hl"><pre><span></span><code>uvicorn<span class="w"> </span>chat_api:app<span class="w"> </span>--reload
+</code></pre></div>
+
+<h2 id="fastapi-chat--3-the-react-side">3. The React side</h2>
+<div class="hl"><pre><span></span><code><span class="k">async</span><span class="w"> </span><span class="kd">function</span><span class="w"> </span><span class="nx">send</span><span class="p">(</span><span class="nx">messages</span><span class="p">,</span><span class="w"> </span><span class="nx">onText</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">  </span><span class="kd">const</span><span class="w"> </span><span class="nx">res</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">await</span><span class="w"> </span><span class="nx">fetch</span><span class="p">(</span><span class="s2">&quot;http://127.0.0.1:8000/chat&quot;</span><span class="p">,</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nx">method</span><span class="o">:</span><span class="w"> </span><span class="s2">&quot;POST&quot;</span><span class="p">,</span>
+<span class="w">    </span><span class="nx">headers</span><span class="o">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="s2">&quot;Content-Type&quot;</span><span class="o">:</span><span class="w"> </span><span class="s2">&quot;application/json&quot;</span><span class="w"> </span><span class="p">},</span>
+<span class="w">    </span><span class="nx">body</span><span class="o">:</span><span class="w"> </span><span class="nb">JSON</span><span class="p">.</span><span class="nx">stringify</span><span class="p">({</span><span class="w"> </span><span class="nx">messages</span><span class="w"> </span><span class="p">}),</span>
+<span class="w">  </span><span class="p">});</span>
+<span class="w">  </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="o">!</span><span class="nx">res</span><span class="p">.</span><span class="nx">ok</span><span class="p">)</span><span class="w"> </span><span class="k">throw</span><span class="w"> </span><span class="ow">new</span><span class="w"> </span><span class="ne">Error</span><span class="p">(</span><span class="sb">`Server said </span><span class="si">${</span><span class="nx">res</span><span class="p">.</span><span class="nx">status</span><span class="si">}</span><span class="sb">`</span><span class="p">);</span>
+
+<span class="w">  </span><span class="kd">const</span><span class="w"> </span><span class="nx">reader</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nx">res</span><span class="p">.</span><span class="nx">body</span><span class="p">.</span><span class="nx">getReader</span><span class="p">();</span>
+<span class="w">  </span><span class="kd">const</span><span class="w"> </span><span class="nx">decoder</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="ow">new</span><span class="w"> </span><span class="nx">TextDecoder</span><span class="p">();</span>
+<span class="w">  </span><span class="kd">let</span><span class="w"> </span><span class="nx">text</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;&quot;</span><span class="p">;</span>
+<span class="w">  </span><span class="k">while</span><span class="w"> </span><span class="p">(</span><span class="kc">true</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="kd">const</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">done</span><span class="p">,</span><span class="w"> </span><span class="nx">value</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">await</span><span class="w"> </span><span class="nx">reader</span><span class="p">.</span><span class="nx">read</span><span class="p">();</span>
+<span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nx">done</span><span class="p">)</span><span class="w"> </span><span class="k">break</span><span class="p">;</span>
+<span class="w">    </span><span class="nx">text</span><span class="w"> </span><span class="o">+=</span><span class="w"> </span><span class="nx">decoder</span><span class="p">.</span><span class="nx">decode</span><span class="p">(</span><span class="nx">value</span><span class="p">,</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">stream</span><span class="o">:</span><span class="w"> </span><span class="kc">true</span><span class="w"> </span><span class="p">});</span>
+<span class="w">    </span><span class="nx">onText</span><span class="p">(</span><span class="nx">text</span><span class="p">);</span>
+<span class="w">  </span><span class="p">}</span>
+<span class="w">  </span><span class="k">return</span><span class="w"> </span><span class="nx">text</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<ul>
+<li><strong><code>getReader()</code></strong> reads the reply bit by bit instead of waiting for the end.</li>
+<li><strong><code>TextDecoder</code></strong> turns bytes into text. <code>{ stream: true }</code> handles a Hindi letter or emoji that gets split between two pieces.</li>
+<li><strong><code>onText(text)</code></strong> updates your state, so the bubble grows.</li>
+</ul>
+<div class="hl"><pre><span></span><code><span class="kd">const</span><span class="w"> </span><span class="nx">history</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[...</span><span class="nx">messages</span><span class="p">,</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">role</span><span class="o">:</span><span class="w"> </span><span class="s2">&quot;user&quot;</span><span class="p">,</span><span class="w"> </span><span class="nx">content</span><span class="o">:</span><span class="w"> </span><span class="nx">input</span><span class="w"> </span><span class="p">}];</span>
+<span class="nx">setMessages</span><span class="p">([...</span><span class="nx">history</span><span class="p">,</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">role</span><span class="o">:</span><span class="w"> </span><span class="s2">&quot;assistant&quot;</span><span class="p">,</span><span class="w"> </span><span class="nx">content</span><span class="o">:</span><span class="w"> </span><span class="s2">&quot;&quot;</span><span class="w"> </span><span class="p">}]);</span>
+
+<span class="k">await</span><span class="w"> </span><span class="nx">send</span><span class="p">(</span><span class="nx">history</span><span class="p">.</span><span class="nx">slice</span><span class="p">(</span><span class="o">-</span><span class="mf">19</span><span class="p">),</span><span class="w"> </span><span class="p">(</span><span class="nx">text</span><span class="p">)</span><span class="w"> </span><span class="p">=&gt;</span>
+<span class="w">  </span><span class="nx">setMessages</span><span class="p">([...</span><span class="nx">history</span><span class="p">,</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">role</span><span class="o">:</span><span class="w"> </span><span class="s2">&quot;assistant&quot;</span><span class="p">,</span><span class="w"> </span><span class="nx">content</span><span class="o">:</span><span class="w"> </span><span class="nx">text</span><span class="w"> </span><span class="p">}])</span>
+<span class="p">);</span>
+</code></pre></div>
+
+<p><code>slice(-19)</code> stays under the server's limit of 20 messages.</p>
+<h2 id="fastapi-chat--4-before-real-users">4. Before real users</h2>
+<table>
+<thead>
+<tr>
+<th>Need</th>
+<th>Why</th>
+<th>How</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Login</strong></td>
+<td>Know who is using it</td>
+<td>JWT, from your FastAPI notes</td>
+</tr>
+<tr>
+<td><strong>Rate limit per user</strong></td>
+<td>One person can't spend all your credit</td>
+<td><code>slowapi</code>, or a counter in Redis</td>
+</tr>
+<tr>
+<td><strong>Save chats</strong></td>
+<td>Users expect to find them again</td>
+<td>PostgreSQL table: chat, role, content, time</td>
+</tr>
+<tr>
+<td><strong>History from your database</strong></td>
+<td>A user can fake old <code>assistant</code> messages sent from the browser</td>
+<td>Accept only the new message and load the rest yourself</td>
+</tr>
+<tr>
+<td><strong>Logging</strong></td>
+<td>Find problems and costs</td>
+<td>The <code>ask</code> function idea, or Langfuse</td>
+</tr>
+<tr>
+<td><strong>A Stop button</strong></td>
+<td>Saves money on unwanted answers</td>
+<td><code>AbortController</code> in React</td>
+</tr>
+</tbody>
+</table>
+<div class="box key">
+<p class="box-t">A portfolio project in one weekend</p>
+<p>FastAPI streaming + React chat + one tool + an eval script + Docker. That shows almost everything in an AI engineer job advert. NextRole.ai is the right home for it: <em>"Ask about this job"</em>, with a tool that reads the user's saved profile.</p>
+</div>
+<div class="quiz"><p class="quiz-h">Quick quiz</p>
+<div class="q" data-correct="1"><p class="qt">Why shouldn't React call OpenAI directly?</p><div class="opts">
+<button class="opt" type="button" data-i="0">It's too slow</button>
+<button class="opt" type="button" data-i="1">Anyone could read the API key in the browser</button>
+<button class="opt" type="button" data-i="2">React can't use fetch</button>
+</div><p class="exp" hidden>Keep keys on the server.</p></div>
+<div class="q" data-correct="0"><p class="qt">Why does the server refuse <code>role: "system"</code> from the browser?</p><div class="opts">
+<button class="opt" type="button" data-i="0">So visitors can't change the bot's rules</button>
+<button class="opt" type="button" data-i="1">It saves tokens</button>
+<button class="opt" type="button" data-i="2">FastAPI doesn't support it</button>
+</div><p class="exp" hidden>Only your server writes the system message.</p></div>
+<div class="q" data-correct="0"><p class="qt">What should each <code>yield</code> send in the FastAPI version?</p><div class="opts">
+<button class="opt" type="button" data-i="0">Only the new piece</button>
+<button class="opt" type="button" data-i="1">All the text so far</button>
+</div><p class="exp" hidden>Here the browser joins the pieces. In Gradio it's the other way round.</p></div>
+</div>
+<div class="box remember">
+<p class="box-t">Remember</p>
+<ul>
+<li>Browser → <strong>your server</strong> → LLM. Keys and system prompt stay on the server.</li>
+<li><strong><code>StreamingResponse</code></strong> + an async generator = a live typing effect.</li>
+<li>FastAPI: yield the <strong>new piece</strong>. Gradio: yield <strong>everything so far</strong>.</li>
+<li>Add login, limits, logging and saved history before launch.</li>
+</ul>
+</div>

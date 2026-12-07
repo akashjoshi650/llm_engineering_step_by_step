@@ -1,0 +1,142 @@
+<div class="box learn">
+<p class="box-t">In this chapter you&#x27;ll learn</p>
+<ul>
+<li>What <strong>prompt caching</strong> is, and how the order of your prompt can cut the cost</li>
+<li>How caching differs at OpenAI, Claude and Gemini</li>
+<li>How two chatbots talk to each other, and why the <strong>roles swap</strong></li>
+<li>How to add a third bot</li>
+</ul>
+</div>
+<p><em>Course: Week 2 Day 1, second half.</em></p>
+<h2 id="caching-bots--1-the-hamlet-experiment">1. The Hamlet experiment</h2>
+<p>The notebook asks Gemini: <em>"When Laertes asks 'Where is my father?', what is the reply?"</em></p>
+<ol>
+<li><strong>No context:</strong> the model answers from memory and may be wrong.</li>
+<li><strong>Whole play in the prompt:</strong> it can find the real line, but you send tens of thousands of tokens.</li>
+<li><strong>Same call again:</strong> most of those tokens should show up as <strong>cached</strong>, and the cost drops.</li>
+</ol>
+<div class="hl"><pre><span></span><code><span class="nb">print</span><span class="p">(</span><span class="n">response</span><span class="o">.</span><span class="n">usage</span><span class="o">.</span><span class="n">prompt_tokens</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">response</span><span class="o">.</span><span class="n">usage</span><span class="o">.</span><span class="n">prompt_tokens_details</span><span class="o">.</span><span class="n">cached_tokens</span><span class="p">)</span>
+</code></pre></div>
+
+<h2 id="caching-bots--2-how-prompt-caching-works">2. How prompt caching works</h2>
+<p>The provider saves its work on the <strong>start</strong> of your prompt. If your next prompt <strong>starts with exactly the same text</strong>, it reuses that work. The match runs from the first token and stops at the first difference.</p>
+<div class="box analogy">
+<p class="box-t">Think of it like a school assembly</p>
+<p>The headmaster gives the same 20-minute speech before every class. If he records it once, he only has to play it and then answer the new question. But if he changes the <strong>first line</strong> each day, the recording is useless.</p>
+</div>
+<p>So put what <strong>never changes first</strong>, and what changes <strong>last</strong>:</p>
+<div class="demo" data-demo="caching"></div>
+<div class="hl"><pre><span></span><code><span class="n">messages</span> <span class="o">=</span> <span class="p">[</span>
+    <span class="p">{</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;system&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="n">RULES</span> <span class="o">+</span> <span class="n">BIG_DOCUMENT</span><span class="p">},</span>   <span class="c1"># same every time</span>
+    <span class="p">{</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;user&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="n">question</span><span class="p">}</span>                  <span class="c1"># changes</span>
+<span class="p">]</span>
+</code></pre></div>
+
+<div class="box warn">
+<p class="box-t">Things that quietly break the cache</p>
+<p>A date or time at the top of the system prompt, the user's name at the start, or tools listed in a different order. Move them to the end.</p>
+</div>
+<table>
+<thead>
+<tr>
+<th>Provider</th>
+<th>How it works</th>
+<th>Price</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>OpenAI</strong> (GPT-5.6 and later)</td>
+<td>Automatic from 1,024 tokens, kept about 30 minutes</td>
+<td>Writing 1.25×, reading <strong>0.1×</strong> the input price</td>
+</tr>
+<tr>
+<td><strong>Claude</strong></td>
+<td>Marked with <code>cache_control</code>, in the <code>anthropic</code> library</td>
+<td>Writing 1.25× for 5 minutes or 2× for 1 hour, reading 0.1× or less</td>
+</tr>
+<tr>
+<td><strong>Gemini</strong></td>
+<td>Automatic, plus an explicit option</td>
+<td>Discount on cached tokens</td>
+</tr>
+</tbody>
+</table>
+<p>The course says OpenAI's cached input is "4× cheaper". That was for <code>gpt-4.1</code>. On <code>gpt-6-luna</code> it's <strong>10× cheaper</strong> ($0.10 → $0.01).</p>
+<h2 id="caching-bots--3-two-bots-talking">3. Two bots talking</h2>
+<p>GPT is rude, Claude is polite, and they chat. There are two lists of plain text:</p>
+<div class="hl"><pre><span></span><code><span class="n">gpt_messages</span> <span class="o">=</span> <span class="p">[</span><span class="s2">&quot;Hi there&quot;</span><span class="p">]</span>
+<span class="n">claude_messages</span> <span class="o">=</span> <span class="p">[</span><span class="s2">&quot;Hi&quot;</span><span class="p">]</span>
+</code></pre></div>
+
+<p><strong>The important idea: each model thinks <em>it</em> is the <code>assistant</code> and the other one is the <code>user</code>.</strong> So the same conversation is built differently for each.</p>
+<div class="hl"><pre><span></span><code><span class="k">def</span> <span class="nf">call_gpt</span><span class="p">():</span>
+    <span class="n">messages</span> <span class="o">=</span> <span class="p">[{</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;system&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="n">gpt_system</span><span class="p">}]</span>
+    <span class="k">for</span> <span class="n">gpt</span><span class="p">,</span> <span class="n">claude</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">gpt_messages</span><span class="p">,</span> <span class="n">claude_messages</span><span class="p">):</span>
+        <span class="n">messages</span><span class="o">.</span><span class="n">append</span><span class="p">({</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;assistant&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="n">gpt</span><span class="p">})</span>
+        <span class="n">messages</span><span class="o">.</span><span class="n">append</span><span class="p">({</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;user&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="n">claude</span><span class="p">})</span>
+    <span class="n">response</span> <span class="o">=</span> <span class="n">openai</span><span class="o">.</span><span class="n">chat</span><span class="o">.</span><span class="n">completions</span><span class="o">.</span><span class="n">create</span><span class="p">(</span><span class="n">model</span><span class="o">=</span><span class="n">gpt_model</span><span class="p">,</span> <span class="n">messages</span><span class="o">=</span><span class="n">messages</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">response</span><span class="o">.</span><span class="n">choices</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">message</span><span class="o">.</span><span class="n">content</span>
+
+
+<span class="k">def</span> <span class="nf">call_claude</span><span class="p">():</span>
+    <span class="n">messages</span> <span class="o">=</span> <span class="p">[{</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;system&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="n">claude_system</span><span class="p">}]</span>
+    <span class="k">for</span> <span class="n">gpt</span><span class="p">,</span> <span class="n">claude_message</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">gpt_messages</span><span class="p">,</span> <span class="n">claude_messages</span><span class="p">):</span>
+        <span class="n">messages</span><span class="o">.</span><span class="n">append</span><span class="p">({</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;user&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="n">gpt</span><span class="p">})</span>
+        <span class="n">messages</span><span class="o">.</span><span class="n">append</span><span class="p">({</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;assistant&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="n">claude_message</span><span class="p">})</span>
+    <span class="n">messages</span><span class="o">.</span><span class="n">append</span><span class="p">({</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;user&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="n">gpt_messages</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]})</span>
+    <span class="n">response</span> <span class="o">=</span> <span class="n">anthropic</span><span class="o">.</span><span class="n">chat</span><span class="o">.</span><span class="n">completions</span><span class="o">.</span><span class="n">create</span><span class="p">(</span><span class="n">model</span><span class="o">=</span><span class="n">claude_model</span><span class="p">,</span> <span class="n">messages</span><span class="o">=</span><span class="n">messages</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">response</span><span class="o">.</span><span class="n">choices</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">message</span><span class="o">.</span><span class="n">content</span>
+</code></pre></div>
+
+<ul>
+<li><strong><code>zip</code></strong> walks both lists together: first with first, second with second.</li>
+<li>Claude needs <strong>one extra line at the end</strong>. GPT has just spoken, so <code>gpt_messages</code> is one longer. <code>zip</code> stops at the shorter list and would leave GPT's newest line out.</li>
+</ul>
+<p>Step through it and compare what each side sees:</p>
+<div class="demo" data-demo="twobots"></div>
+<p>Use <code>claude-haiku-5-5</code> for <code>claude_model</code> and <code>gpt-6-luna</code> for <code>gpt_model</code>. No Claude key? Use two Ollama models, or the same model with two system prompts.</p>
+<h2 id="caching-bots--4-three-bots">4. Three bots</h2>
+<p>With three speakers, <code>user</code> and <code>assistant</code> aren't enough. The trick: put the whole conversation, with names, in <strong>one user message</strong>.</p>
+<div class="hl"><pre><span></span><code><span class="n">conversation</span> <span class="o">=</span> <span class="s2">&quot;Alex: Hi</span><span class="se">\n</span><span class="s2">Blake: Hello!</span><span class="se">\n</span><span class="s2">Charlie: Hey both&quot;</span>
+
+<span class="n">user_prompt</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">&quot;&quot;&quot;</span>
+<span class="s2">You are Alex, in conversation with Blake and Charlie.</span>
+<span class="s2">The conversation so far is as follows:</span>
+<span class="si">{</span><span class="n">conversation</span><span class="si">}</span>
+<span class="s2">Now respond with what you would like to say next, as Alex.</span>
+<span class="s2">&quot;&quot;&quot;</span>
+</code></pre></div>
+
+<p>After each reply, add a line: <code>conversation += f"\nAlex: {reply}"</code>. Then call the next bot.</p>
+<div class="box missing">
+<p class="box-t">Why this matters for jobs</p>
+<p>This is the start of <strong>multi-agent systems</strong>: a writer bot and a critic bot, or a planner and a worker. Always set a <strong>maximum number of turns</strong> (the course uses <code>range(5)</code>). Without it, two bots can talk all night on your credit card.</p>
+</div>
+<div class="quiz"><p class="quiz-h">Quick quiz</p>
+<div class="q" data-correct="0"><p class="qt">Where should a big document that never changes go?</p><div class="opts">
+<button class="opt" type="button" data-i="0">At the start of the prompt</button>
+<button class="opt" type="button" data-i="1">At the end</button>
+<button class="opt" type="button" data-i="2">It doesn't matter</button>
+</div><p class="exp" hidden>The cache only matches from the beginning.</p></div>
+<div class="q" data-correct="1"><p class="qt">When Claude is replying, what role do GPT's lines have?</p><div class="opts">
+<button class="opt" type="button" data-i="0"><code>assistant</code></button>
+<button class="opt" type="button" data-i="1"><code>user</code></button>
+<button class="opt" type="button" data-i="2"><code>system</code></button>
+</div><p class="exp" hidden>Each model is the assistant in its own view.</p></div>
+<div class="q" data-correct="1"><p class="qt">Why does <code>call_claude</code> add one more message after the loop?</p><div class="opts">
+<button class="opt" type="button" data-i="0">To say thank you</button>
+<button class="opt" type="button" data-i="1">GPT just spoke, and <code>zip</code> leaves out its newest line</button>
+<button class="opt" type="button" data-i="2">Claude needs two system messages</button>
+</div><p class="exp" hidden><code>zip</code> stops at the shorter list.</p></div>
+</div>
+<div class="box remember">
+<p class="box-t">Remember</p>
+<ul>
+<li>Cache matches the <strong>exact start</strong> of the prompt. <strong>Fixed first, changing last.</strong></li>
+<li>Check <code>cached_tokens</code> to see if it worked.</li>
+<li>In a two-bot chat, <strong>roles swap</strong> for each bot.</li>
+<li>For three or more, use one user message with names. Always limit the turns.</li>
+</ul>
+</div>

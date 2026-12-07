@@ -1,0 +1,164 @@
+<div class="box learn">
+<p class="box-t">In this chapter you&#x27;ll learn</p>
+<ul>
+<li>What a <strong>token</strong> is, with my own sentence cut into tokens</li>
+<li>Why the model forgets you, and the trick that gives it "memory"</li>
+<li>How to work out what a call costs</li>
+<li>Why long chats get slow and expensive</li>
+</ul>
+</div>
+<p><em>Course: Week 1 Day 4.</em></p>
+<h2 id="tokens-memory--1-tokens">1. Tokens</h2>
+<p>Models don't read letters or words. They read <strong>tokens</strong>: common chunks of text, each with a number.</p>
+<div class="hl"><pre><span></span><code><span class="kn">import</span> <span class="nn">tiktoken</span>
+
+<span class="n">encoding</span> <span class="o">=</span> <span class="n">tiktoken</span><span class="o">.</span><span class="n">encoding_for_model</span><span class="p">(</span><span class="s2">&quot;gpt-4.1-mini&quot;</span><span class="p">)</span>
+<span class="n">tokens</span> <span class="o">=</span> <span class="n">encoding</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="s2">&quot;Hi my name is Akash and I like banoffee pie&quot;</span><span class="p">)</span>
+
+<span class="k">for</span> <span class="n">token_id</span> <span class="ow">in</span> <span class="n">tokens</span><span class="p">:</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">token_id</span><span class="p">,</span> <span class="s2">&quot;=&quot;</span><span class="p">,</span> <span class="n">encoding</span><span class="o">.</span><span class="n">decode</span><span class="p">([</span><span class="n">token_id</span><span class="p">]))</span>
+</code></pre></div>
+
+<ul>
+<li><strong><code>tiktoken</code></strong> is OpenAI's tokenizer. It runs on your computer and is free.</li>
+<li><strong><code>encode</code></strong> turns text into numbers. <strong><code>decode</code></strong> turns numbers back into text.</li>
+</ul>
+<p>These are real tokens from that tokenizer. Try each sentence.</p>
+<div class="demo" data-demo="tokens"></div>
+<p>What to notice:</p>
+<ul>
+<li><strong>Common words are one token.</strong> The space before a word is part of the token: <code>" name"</code>.</li>
+<li><strong>Rarer words get split.</strong> "Akash" became <code>Ak</code> + <code>ash</code>, and "banoffee" became <code>ban</code> + <code>offee</code>.</li>
+<li><strong>Numbers are cut into groups of up to 3 digits</strong>, one reason models slip on big sums.</li>
+<li><strong>Other languages often use more tokens</strong> than the same idea in English.</li>
+<li><strong>"strawberry" is <code>st</code> + <code>raw</code> + <code>berry</code>.</strong> The model never sees single letters, so counting the r's is hard.</li>
+</ul>
+<p>A useful guess for English: <strong>1 token ≈ 4 characters ≈ ¾ of a word</strong>, so 1,000 tokens is about 750 words. Every model family has its own tokenizer, so counts differ a little.</p>
+<h2 id="tokens-memory--2-the-model-has-no-memory">2. The model has no memory</h2>
+<p>Call it twice:</p>
+<div class="hl"><pre><span></span><code><span class="n">openai</span><span class="o">.</span><span class="n">chat</span><span class="o">.</span><span class="n">completions</span><span class="o">.</span><span class="n">create</span><span class="p">(</span><span class="n">model</span><span class="o">=</span><span class="n">MODEL</span><span class="p">,</span> <span class="n">messages</span><span class="o">=</span><span class="p">[</span>
+    <span class="p">{</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;user&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="s2">&quot;Hi! I&#39;m Akash!&quot;</span><span class="p">}])</span>
+
+<span class="n">openai</span><span class="o">.</span><span class="n">chat</span><span class="o">.</span><span class="n">completions</span><span class="o">.</span><span class="n">create</span><span class="p">(</span><span class="n">model</span><span class="o">=</span><span class="n">MODEL</span><span class="p">,</span> <span class="n">messages</span><span class="o">=</span><span class="p">[</span>
+    <span class="p">{</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;user&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="s2">&quot;What&#39;s my name?&quot;</span><span class="p">}])</span>
+</code></pre></div>
+
+<p>The second reply is <em>"I don't know your name"</em>. Every call is <strong>stateless</strong>: it starts from zero. The fix is to <strong>send the whole conversation again, every time</strong>:</p>
+<div class="hl"><pre><span></span><code><span class="n">messages</span> <span class="o">=</span> <span class="p">[</span>
+    <span class="p">{</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;system&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="s2">&quot;You are a helpful assistant&quot;</span><span class="p">},</span>
+    <span class="p">{</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;user&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="s2">&quot;Hi! I&#39;m Akash!&quot;</span><span class="p">},</span>
+    <span class="p">{</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;assistant&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="s2">&quot;Hi Akash! How can I help?&quot;</span><span class="p">},</span>
+    <span class="p">{</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;user&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="s2">&quot;What&#39;s my name?&quot;</span><span class="p">}</span>
+<span class="p">]</span>
+</code></pre></div>
+
+<p>Try both ways. Watch what is actually sent:</p>
+<div class="demo" data-demo="memory"></div>
+<div class="box analogy">
+<p class="box-t">Think of it like a doctor who forgets every patient</p>
+<p>Each visit, the doctor remembers nothing, so you bring your <strong>full file</strong> and they read it from page one. They seem to know you well, but it's all in the file. The thicker the file, the longer (and costlier) the visit.</p>
+</div>
+<h2 id="tokens-memory--3-what-does-it-cost">3. What does it cost?</h2>
+<p>You pay for <strong>input tokens</strong> (what you send) and <strong>output tokens</strong> (what it writes). Output costs more. Prices are per <strong>1 million</strong> tokens:</p>
+<table>
+<thead>
+<tr>
+<th>Model</th>
+<th>Input</th>
+<th>Cached input</th>
+<th>Output</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>gpt-6-luna</code></td>
+<td>$0.10</td>
+<td>$0.01</td>
+<td>$0.50</td>
+</tr>
+<tr>
+<td><code>claude-haiku-5-5</code> (prompts up to 100K tokens)</td>
+<td>$0.10</td>
+<td>$0.01</td>
+<td>$0.50</td>
+</tr>
+<tr>
+<td><code>claude-sonnet-5-5</code></td>
+<td>$2.00</td>
+<td>$0.10</td>
+<td>$10.00</td>
+</tr>
+<tr>
+<td>Ollama on your computer</td>
+<td>Free</td>
+<td>Free</td>
+<td>Free</td>
+</tr>
+</tbody>
+</table>
+<p><em>Checked 7 December 2026. Look at the provider's pricing page before a real project.</em></p>
+<div class="hl"><pre><span></span><code><span class="n">cost</span> <span class="o">=</span> <span class="p">(</span><span class="n">input_tokens</span> <span class="o">*</span> <span class="n">input_price</span> <span class="o">+</span> <span class="n">output_tokens</span> <span class="o">*</span> <span class="n">output_price</span><span class="p">)</span> <span class="o">/</span> <span class="mi">1_000_000</span>
+</code></pre></div>
+
+<p><strong>Example:</strong> 2,000 tokens in and 500 out on <code>gpt-6-luna</code> = (2,000 × 0.10 + 500 × 0.50) ÷ 1,000,000 = <strong>$0.00045</strong>. A thousand such calls cost about 45 cents.</p>
+<p>Because the history is re-sent every turn, a long chat costs more than you'd expect. Change the numbers:</p>
+<div class="demo" data-demo="cost"></div>
+<h2 id="tokens-memory--4-the-context-window">4. The context window</h2>
+<p>The <strong>context window</strong> is the most tokens the model can handle in one call: system prompt, history, documents <strong>and</strong> the answer. Go over it and you get an error, or with Ollama the text is silently cut.</p>
+<div class="box missing">
+<p class="box-t">Keeping long chats under control</p>
+<p>The course sends the full history forever. Real apps limit it:</p>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>How</th>
+<th>Downside</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Sliding window</strong></td>
+<td>Keep the system message and the last 10 or so messages</td>
+<td>Forgets the start</td>
+</tr>
+<tr>
+<td><strong>Summary</strong></td>
+<td>Ask a cheap model to summarize old messages, and keep the summary</td>
+<td>Loses detail</td>
+</tr>
+<tr>
+<td><strong>Retrieval</strong></td>
+<td>Store old messages, fetch only the relevant ones</td>
+<td>More work (Week 5 ideas)</td>
+</tr>
+</tbody>
+</table>
+<p>A bigger window isn't a reason to fill it. Models often miss details buried in very long prompts, and you pay for every token. The <em>Reliable calls</em> station has a ready <code>trim_history</code> function.</p>
+</div>
+<div class="quiz"><p class="quiz-h">Quick quiz</p>
+<div class="q" data-correct="1"><p class="qt">Why can a chatbot remember your name?</p><div class="opts">
+<button class="opt" type="button" data-i="0">The model saves it in its weights</button>
+<button class="opt" type="button" data-i="1">The app sends the earlier messages again each time</button>
+<button class="opt" type="button" data-i="2">The API keeps a list of users</button>
+</div><p class="exp" hidden>Each call is stateless. The memory is in the messages you send.</p></div>
+<div class="q" data-correct="1"><p class="qt">About how many tokens is 750 English words?</p><div class="opts">
+<button class="opt" type="button" data-i="0">100</button>
+<button class="opt" type="button" data-i="1">1,000</button>
+<button class="opt" type="button" data-i="2">7,500</button>
+</div><p class="exp" hidden>1 token is about three quarters of a word.</p></div>
+<div class="q" data-correct="0"><p class="qt">A chat has 20 turns. What happens to input cost per turn?</p><div class="opts">
+<button class="opt" type="button" data-i="0">It grows, because the history gets longer</button>
+<button class="opt" type="button" data-i="1">It stays the same</button>
+<button class="opt" type="button" data-i="2">It drops to zero</button>
+</div><p class="exp" hidden>Turn 20 sends all 19 earlier turns again.</p></div>
+</div>
+<div class="box remember">
+<p class="box-t">Remember</p>
+<ul>
+<li>Models read <strong>tokens</strong>, not words or letters.</li>
+<li>Every call is <strong>stateless</strong>. "Memory" = sending the history again.</li>
+<li>Cost = input + output tokens, and output costs more.</li>
+<li>Limit the history in real apps.</li>
+</ul>
+</div>

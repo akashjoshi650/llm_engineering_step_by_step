@@ -1,0 +1,200 @@
+<div class="box learn">
+<p class="box-t">In this chapter you&#x27;ll learn</p>
+<ul>
+<li>Which errors you'll meet, and what each one means</li>
+<li>What <strong>retries</strong> and <strong>backoff</strong> are</li>
+<li>How to log time, tokens and cost for every call</li>
+<li>How to keep chat history short</li>
+<li>How to make many calls at once with <code>async</code></li>
+</ul>
+</div>
+<p><em>Extra station. Notebooks assume everything works. Real apps can't.</em></p>
+<h2 id="reliable--1-the-errors-you-ll-meet">1. The errors you'll meet</h2>
+<table>
+<thead>
+<tr>
+<th>Code</th>
+<th>Meaning</th>
+<th>What to do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>400</strong></td>
+<td>Something in your request is wrong</td>
+<td>Read the message: a bad setting, a missing tool result, or too many tokens</td>
+</tr>
+<tr>
+<td><strong>401</strong></td>
+<td>Wrong or missing key</td>
+<td>Check <code>.env</code>, and restart the kernel</td>
+</tr>
+<tr>
+<td><strong>404</strong></td>
+<td>Model not found</td>
+<td>It may be switched off. Check the name.</td>
+</tr>
+<tr>
+<td><strong>429</strong></td>
+<td>Too many requests, <strong>or no credit left</strong></td>
+<td>Wait and retry, or check billing</td>
+</tr>
+<tr>
+<td><strong>500, 503</strong></td>
+<td>The provider has a problem</td>
+<td>Retry</td>
+</tr>
+<tr>
+<td>Connection error</td>
+<td>No internet, or Ollama isn't running</td>
+<td>Run <code>ollama serve</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Retry only temporary errors</strong> (429, 5xx, connection). A 400, 401 or 404 fails the same way every time.</p>
+<h2 id="reliable--2-retries-with-backoff">2. Retries with backoff</h2>
+<p>If a server is busy, retrying instantly makes it worse. <strong>Exponential backoff</strong> waits longer each time, for example 0.5 s, 1 s, 2 s, 4 s. A little randomness (<strong>jitter</strong>) stops thousands of apps from retrying at the same moment.</p>
+<div class="demo" data-demo="backoff"></div>
+<p>The <code>openai</code> client <strong>does this for you</strong>. The default is 2 retries. The default timeout is <strong>10 minutes</strong>, which is far too long for a web page, so set your own:</p>
+<div class="hl"><pre><span></span><code><span class="n">client</span> <span class="o">=</span> <span class="n">OpenAI</span><span class="p">(</span><span class="n">timeout</span><span class="o">=</span><span class="mi">30</span><span class="p">,</span> <span class="n">max_retries</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span>
+</code></pre></div>
+
+<h2 id="reliable--3-one-function-for-every-call">3. One function for every call</h2>
+<p>Use one <code>ask</code> function in your whole project, so logging and error handling live in one place:</p>
+<div class="hl"><pre><span></span><code><span class="kn">import</span> <span class="nn">logging</span>
+<span class="kn">import</span> <span class="nn">time</span>
+<span class="kn">from</span> <span class="nn">openai</span> <span class="kn">import</span> <span class="n">OpenAI</span><span class="p">,</span> <span class="n">APIConnectionError</span><span class="p">,</span> <span class="n">APIStatusError</span><span class="p">,</span> <span class="n">AuthenticationError</span><span class="p">,</span> <span class="n">RateLimitError</span>
+
+<span class="n">logging</span><span class="o">.</span><span class="n">basicConfig</span><span class="p">(</span><span class="n">level</span><span class="o">=</span><span class="n">logging</span><span class="o">.</span><span class="n">INFO</span><span class="p">,</span> <span class="nb">format</span><span class="o">=</span><span class="s2">&quot;</span><span class="si">%(message)s</span><span class="s2">&quot;</span><span class="p">)</span>
+<span class="n">log</span> <span class="o">=</span> <span class="n">logging</span><span class="o">.</span><span class="n">getLogger</span><span class="p">(</span><span class="s2">&quot;llm&quot;</span><span class="p">)</span>
+
+<span class="c1"># US dollars per 1 million tokens: (input, cached input, output). Checked 7 Dec 2026.</span>
+<span class="c1"># Writing to the cache costs slightly more than normal input; this estimate leaves that out.</span>
+<span class="n">PRICES</span> <span class="o">=</span> <span class="p">{</span><span class="s2">&quot;gpt-6-luna&quot;</span><span class="p">:</span> <span class="p">(</span><span class="mf">0.10</span><span class="p">,</span> <span class="mf">0.01</span><span class="p">,</span> <span class="mf">0.50</span><span class="p">),</span> <span class="s2">&quot;gpt-4.1-mini&quot;</span><span class="p">:</span> <span class="p">(</span><span class="mf">0.40</span><span class="p">,</span> <span class="mf">0.10</span><span class="p">,</span> <span class="mf">1.60</span><span class="p">)}</span>
+
+<span class="c1"># The client already retries connection errors, 408, 409, 429 and 5xx, waiting longer each time.</span>
+<span class="k">def</span> <span class="nf">make_client</span><span class="p">(</span><span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+    <span class="k">return</span> <span class="n">OpenAI</span><span class="p">(</span><span class="n">timeout</span><span class="o">=</span><span class="mi">30</span><span class="p">,</span> <span class="n">max_retries</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
+
+
+<span class="k">def</span> <span class="nf">cost_usd</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">usage</span><span class="p">):</span>
+    <span class="k">if</span> <span class="n">model</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">PRICES</span><span class="p">:</span>
+        <span class="k">return</span> <span class="mf">0.0</span>                      <span class="c1"># local model, or a price we don&#39;t know</span>
+    <span class="n">price_in</span><span class="p">,</span> <span class="n">price_cached</span><span class="p">,</span> <span class="n">price_out</span> <span class="o">=</span> <span class="n">PRICES</span><span class="p">[</span><span class="n">model</span><span class="p">]</span>
+    <span class="n">details</span> <span class="o">=</span> <span class="n">usage</span><span class="o">.</span><span class="n">prompt_tokens_details</span>
+    <span class="n">cached</span> <span class="o">=</span> <span class="p">(</span><span class="n">details</span><span class="o">.</span><span class="n">cached_tokens</span> <span class="ow">or</span> <span class="mi">0</span><span class="p">)</span> <span class="k">if</span> <span class="n">details</span> <span class="k">else</span> <span class="mi">0</span>
+    <span class="n">fresh</span> <span class="o">=</span> <span class="n">usage</span><span class="o">.</span><span class="n">prompt_tokens</span> <span class="o">-</span> <span class="n">cached</span>
+    <span class="k">return</span> <span class="p">(</span><span class="n">fresh</span> <span class="o">*</span> <span class="n">price_in</span> <span class="o">+</span> <span class="n">cached</span> <span class="o">*</span> <span class="n">price_cached</span> <span class="o">+</span> <span class="n">usage</span><span class="o">.</span><span class="n">completion_tokens</span> <span class="o">*</span> <span class="n">price_out</span><span class="p">)</span> <span class="o">/</span> <span class="mi">1_000_000</span>
+
+
+<span class="k">def</span> <span class="nf">ask</span><span class="p">(</span><span class="n">client</span><span class="p">,</span> <span class="n">model</span><span class="p">,</span> <span class="n">messages</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+    <span class="n">start</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">perf_counter</span><span class="p">()</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">response</span> <span class="o">=</span> <span class="n">client</span><span class="o">.</span><span class="n">chat</span><span class="o">.</span><span class="n">completions</span><span class="o">.</span><span class="n">create</span><span class="p">(</span><span class="n">model</span><span class="o">=</span><span class="n">model</span><span class="p">,</span> <span class="n">messages</span><span class="o">=</span><span class="n">messages</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
+    <span class="k">except</span> <span class="n">AuthenticationError</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">RuntimeError</span><span class="p">(</span><span class="s2">&quot;Your API key is wrong or missing. Check .env&quot;</span><span class="p">)</span> <span class="kn">from</span> <span class="kc">None</span>
+    <span class="k">except</span> <span class="n">RateLimitError</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">RuntimeError</span><span class="p">(</span><span class="s2">&quot;Too many requests, or no credit left. Check billing, then try later&quot;</span><span class="p">)</span> <span class="kn">from</span> <span class="kc">None</span>
+    <span class="k">except</span> <span class="n">APIConnectionError</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">RuntimeError</span><span class="p">(</span><span class="s2">&quot;Could not reach the server. Is Ollama or the internet running?&quot;</span><span class="p">)</span> <span class="kn">from</span> <span class="kc">None</span>
+    <span class="k">except</span> <span class="n">APIStatusError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">RuntimeError</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;The API said </span><span class="si">{</span><span class="n">e</span><span class="o">.</span><span class="n">status_code</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">e</span><span class="o">.</span><span class="n">message</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span> <span class="kn">from</span> <span class="kc">None</span>
+
+    <span class="n">choice</span> <span class="o">=</span> <span class="n">response</span><span class="o">.</span><span class="n">choices</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+    <span class="n">seconds</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">perf_counter</span><span class="p">()</span> <span class="o">-</span> <span class="n">start</span>
+    <span class="n">log</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="s2">&quot;</span><span class="si">%s</span><span class="s2"> | </span><span class="si">%.1f</span><span class="s2">s | in </span><span class="si">%d</span><span class="s2"> out </span><span class="si">%d</span><span class="s2"> | $</span><span class="si">%.6f</span><span class="s2"> | </span><span class="si">%s</span><span class="s2">&quot;</span><span class="p">,</span> <span class="n">model</span><span class="p">,</span> <span class="n">seconds</span><span class="p">,</span> <span class="n">response</span><span class="o">.</span><span class="n">usage</span><span class="o">.</span><span class="n">prompt_tokens</span><span class="p">,</span>
+             <span class="n">response</span><span class="o">.</span><span class="n">usage</span><span class="o">.</span><span class="n">completion_tokens</span><span class="p">,</span> <span class="n">cost_usd</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">response</span><span class="o">.</span><span class="n">usage</span><span class="p">),</span> <span class="n">choice</span><span class="o">.</span><span class="n">finish_reason</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">choice</span><span class="o">.</span><span class="n">finish_reason</span> <span class="o">==</span> <span class="s2">&quot;length&quot;</span><span class="p">:</span>
+        <span class="n">log</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="s2">&quot;The answer was cut off: raise the output limit or ask for less&quot;</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">choice</span><span class="o">.</span><span class="n">message</span><span class="o">.</span><span class="n">content</span>
+
+
+<span class="k">def</span> <span class="nf">trim_history</span><span class="p">(</span><span class="n">messages</span><span class="p">,</span> <span class="n">keep</span><span class="o">=</span><span class="mi">10</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;Keep the system message and the last `keep` messages, starting on a user turn.&quot;&quot;&quot;</span>
+    <span class="n">system</span> <span class="o">=</span> <span class="p">[</span><span class="n">m</span> <span class="k">for</span> <span class="n">m</span> <span class="ow">in</span> <span class="n">messages</span> <span class="k">if</span> <span class="n">m</span><span class="p">[</span><span class="s2">&quot;role&quot;</span><span class="p">]</span> <span class="o">==</span> <span class="s2">&quot;system&quot;</span><span class="p">]</span>
+    <span class="n">recent</span> <span class="o">=</span> <span class="p">[</span><span class="n">m</span> <span class="k">for</span> <span class="n">m</span> <span class="ow">in</span> <span class="n">messages</span> <span class="k">if</span> <span class="n">m</span><span class="p">[</span><span class="s2">&quot;role&quot;</span><span class="p">]</span> <span class="o">!=</span> <span class="s2">&quot;system&quot;</span><span class="p">][</span><span class="o">-</span><span class="n">keep</span><span class="p">:]</span>
+    <span class="k">while</span> <span class="n">recent</span> <span class="ow">and</span> <span class="n">recent</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="s2">&quot;role&quot;</span><span class="p">]</span> <span class="o">!=</span> <span class="s2">&quot;user&quot;</span><span class="p">:</span>
+        <span class="n">recent</span> <span class="o">=</span> <span class="n">recent</span><span class="p">[</span><span class="mi">1</span><span class="p">:]</span>
+    <span class="k">return</span> <span class="n">system</span> <span class="o">+</span> <span class="n">recent</span>
+</code></pre></div>
+<p>A line in the log looks like this:</p>
+<div class="hl"><pre><span></span><code>gpt-6-luna | 1.4s | in 1000 out 100 | $0.000114 | stop
+</code></pre></div>
+
+<ul>
+<li><strong><code>perf_counter</code></strong> measures time accurately.</li>
+<li><strong><code>from None</code></strong> hides the long technical traceback behind a clear message.</li>
+<li><strong><code>trim_history</code></strong> keeps the system message and the last few turns. It starts on a <code>user</code> message, because some providers reject a chat that starts with the assistant. Use it on normal chat history, not in the middle of a tool loop: a tool result without its request causes a 400.</li>
+</ul>
+<div class="box tip">
+<p class="box-t">What to watch in a real app</p>
+<p><strong>Cost per user per day, slowest answers, error rate, and cut-off answers.</strong> Tools like <strong>Langfuse</strong> (open source) record all this and every prompt. It's a good line on a CV.</p>
+</div>
+<h2 id="reliable--4-many-calls-at-once">4. Many calls at once</h2>
+<p>Summarizing 20 pages one by one at 3 seconds each takes a minute. While one call waits for the network, Python could start the others. That's <code>async</code>:</p>
+<div class="hl"><pre><span></span><code><span class="kn">import</span> <span class="nn">asyncio</span>
+<span class="kn">from</span> <span class="nn">openai</span> <span class="kn">import</span> <span class="n">AsyncOpenAI</span>
+
+<span class="n">client</span> <span class="o">=</span> <span class="n">AsyncOpenAI</span><span class="p">()</span>
+<span class="n">limit</span> <span class="o">=</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">Semaphore</span><span class="p">(</span><span class="mi">5</span><span class="p">)</span>
+
+<span class="k">async</span> <span class="k">def</span> <span class="nf">summarize</span><span class="p">(</span><span class="n">text</span><span class="p">):</span>
+    <span class="k">async</span> <span class="k">with</span> <span class="n">limit</span><span class="p">:</span>
+        <span class="n">response</span> <span class="o">=</span> <span class="k">await</span> <span class="n">client</span><span class="o">.</span><span class="n">chat</span><span class="o">.</span><span class="n">completions</span><span class="o">.</span><span class="n">create</span><span class="p">(</span>
+            <span class="n">model</span><span class="o">=</span><span class="s2">&quot;gpt-6-luna&quot;</span><span class="p">,</span>
+            <span class="n">messages</span><span class="o">=</span><span class="p">[{</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;user&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="sa">f</span><span class="s2">&quot;Summarize in one line:</span><span class="se">\n</span><span class="si">{</span><span class="n">text</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">}]</span>
+        <span class="p">)</span>
+        <span class="k">return</span> <span class="n">response</span><span class="o">.</span><span class="n">choices</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">message</span><span class="o">.</span><span class="n">content</span>
+
+<span class="k">async</span> <span class="k">def</span> <span class="nf">main</span><span class="p">(</span><span class="n">pages</span><span class="p">):</span>
+    <span class="k">return</span> <span class="k">await</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">gather</span><span class="p">(</span><span class="o">*</span><span class="p">[</span><span class="n">summarize</span><span class="p">(</span><span class="n">page</span><span class="p">)</span> <span class="k">for</span> <span class="n">page</span> <span class="ow">in</span> <span class="n">pages</span><span class="p">])</span>
+
+<span class="n">summaries</span> <span class="o">=</span> <span class="k">await</span> <span class="n">main</span><span class="p">(</span><span class="n">pages</span><span class="p">)</span>
+</code></pre></div>
+
+<ul>
+<li><strong><code>await</code></strong> means <em>"wait for this, and let others work meanwhile"</em>.</li>
+<li><strong><code>gather</code></strong> runs them together and keeps the order.</li>
+<li><strong><code>Semaphore(5)</code></strong> allows only 5 at a time, so you don't hit the rate limit.</li>
+<li>A notebook allows <code>await</code> directly. In a <code>.py</code> file, use <code>asyncio.run(main(pages))</code>.</li>
+</ul>
+<div class="box analogy">
+<p class="box-t">Think of it like making tea for guests</p>
+<p>You don't boil water for one cup, serve it, then start the next. You put five cups on and wait once.</p>
+</div>
+<p>Work that isn't urgent can go through a <strong>Batch API</strong>, which costs half as much and returns within a day.</p>
+<h2 id="reliable--5-six-ways-to-lower-the-bill">5. Six ways to lower the bill</h2>
+<ol>
+<li>Use the <strong>smallest model</strong> that passes your tests.</li>
+<li>Set <strong><code>reasoning_effort</code></strong> to <code>none</code> or <code>low</code> for simple work.</li>
+<li>Put fixed text first, for <strong>prompt caching</strong>.</li>
+<li>Ask for <strong>short answers</strong>. Output costs the most.</li>
+<li><strong>Save answers</strong> to repeated questions and don't call again.</li>
+<li><strong>Trim</strong> the history and scraped pages.</li>
+</ol>
+<div class="quiz"><p class="quiz-h">Quick quiz</p>
+<div class="q" data-correct="1"><p class="qt">Which error is worth retrying?</p><div class="opts">
+<button class="opt" type="button" data-i="0">401 wrong key</button>
+<button class="opt" type="button" data-i="1">503 server problem</button>
+<button class="opt" type="button" data-i="2">404 model not found</button>
+</div><p class="exp" hidden>Temporary problems may go away. A wrong key won't fix itself.</p></div>
+<div class="q" data-correct="0"><p class="qt">Why wait longer after each retry?</p><div class="opts">
+<button class="opt" type="button" data-i="0">To give a busy server time to recover</button>
+<button class="opt" type="button" data-i="1">To save tokens</button>
+<button class="opt" type="button" data-i="2">Because Python is slow</button>
+</div><p class="exp" hidden>That's exponential backoff.</p></div>
+<div class="q" data-correct="1"><p class="qt">What does <code>Semaphore(5)</code> do?</p><div class="opts">
+<button class="opt" type="button" data-i="0">Retries 5 times</button>
+<button class="opt" type="button" data-i="1">Allows at most 5 calls at the same time</button>
+<button class="opt" type="button" data-i="2">Waits 5 seconds</button>
+</div><p class="exp" hidden>It protects you from rate limits.</p></div>
+</div>
+<div class="box remember">
+<p class="box-t">Remember</p>
+<ul>
+<li>Retry <strong>429, 5xx and connection</strong> errors. Not 400, 401 or 404.</li>
+<li>Set your own <strong>timeout</strong>.</li>
+<li>Log <strong>time, tokens, cost and finish reason</strong> for every call.</li>
+<li>Use <code>async</code> + a semaphore for many calls.</li>
+</ul>
+</div>

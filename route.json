@@ -1,0 +1,194 @@
+{
+  "parts": [
+    {
+      "name": "Week 1: Your first LLM calls",
+      "color": "blue"
+    },
+    {
+      "name": "Week 2: Frontier models, UIs and tools",
+      "color": "green"
+    },
+    {
+      "name": "Extras: what the course skips",
+      "color": "amber"
+    },
+    {
+      "name": "Weeks 3 to 5: Open models and RAG",
+      "color": "red"
+    },
+    {
+      "name": "Weeks 6 to 8: Fine-tuning and agents",
+      "color": "purple"
+    }
+  ],
+  "stations": [
+    {
+      "id": "start-here",
+      "title": "Start Here",
+      "short": "Start here",
+      "part": 0
+    },
+    {
+      "id": "first-call",
+      "title": "Your First LLM Call",
+      "short": "First call",
+      "part": 0
+    },
+    {
+      "id": "endpoints-ollama",
+      "title": "Endpoints, Client Libraries and Ollama",
+      "short": "Endpoints & Ollama",
+      "part": 0
+    },
+    {
+      "id": "inside-llm",
+      "title": "What Happens Inside an LLM",
+      "short": "Inside an LLM",
+      "part": 0
+    },
+    {
+      "id": "tokens-memory",
+      "title": "Tokens, Cost and the Memory Trick",
+      "short": "Tokens & memory",
+      "part": 0
+    },
+    {
+      "id": "brochure",
+      "title": "The Brochure Project: JSON, Chaining and Streaming",
+      "short": "Brochure",
+      "part": 0
+    },
+    {
+      "id": "many-models",
+      "title": "Many Models, One Way to Call Them",
+      "short": "Many models",
+      "part": 1
+    },
+    {
+      "id": "caching-bots",
+      "title": "Prompt Caching and Two Bots Talking",
+      "short": "Caching & two bots",
+      "part": 1
+    },
+    {
+      "id": "gradio",
+      "title": "Gradio: A UI in Five Lines",
+      "short": "Gradio",
+      "part": 1
+    },
+    {
+      "id": "chatbot",
+      "title": "Building a Chatbot",
+      "short": "Chatbot",
+      "part": 1
+    },
+    {
+      "id": "tools",
+      "title": "Tools: Letting the LLM Call Your Code",
+      "short": "Tools",
+      "part": 1
+    },
+    {
+      "id": "multimodal",
+      "title": "Images, Voice and gr.Blocks",
+      "short": "Images & voice",
+      "part": 1
+    },
+    {
+      "id": "prompting",
+      "title": "Prompting Well and the Settings That Matter",
+      "short": "Prompting",
+      "part": 2
+    },
+    {
+      "id": "structured",
+      "title": "Structured Outputs with Pydantic",
+      "short": "Structured outputs",
+      "part": 2
+    },
+    {
+      "id": "reliable",
+      "title": "Reliable Calls: Errors, Retries and Cost",
+      "short": "Reliable calls",
+      "part": 2
+    },
+    {
+      "id": "safety-evals",
+      "title": "Prompt Injection, Safe Tools and Your First Eval",
+      "short": "Safety & evals",
+      "part": 2
+    },
+    {
+      "id": "fastapi-chat",
+      "title": "From Gradio to a Real FastAPI Backend",
+      "short": "FastAPI chat",
+      "part": 2
+    },
+    {
+      "id": "exercises",
+      "title": "Exercise Solutions and Interview Questions",
+      "short": "Exercises & interview",
+      "part": 2
+    },
+    {
+      "id": "hf-colab",
+      "title": "Google Colab and Hugging Face Pipelines",
+      "short": "Colab & HF",
+      "part": 3
+    },
+    {
+      "id": "open-models",
+      "title": "Tokenizers, Open Models and Quantization",
+      "short": "Open models",
+      "part": 3
+    },
+    {
+      "id": "code-gen",
+      "title": "Choosing a Model and Generating Code",
+      "short": "Choosing models",
+      "part": 3
+    },
+    {
+      "id": "rag-basics",
+      "title": "RAG: Chunks, Embeddings and Chroma",
+      "short": "RAG basics",
+      "part": 3
+    },
+    {
+      "id": "rag-pro",
+      "title": "RAG Evaluation and Reranking",
+      "short": "RAG evals",
+      "part": 3
+    },
+    {
+      "id": "data-baselines",
+      "title": "Data Curation and Baselines",
+      "short": "Data & baselines",
+      "part": 4
+    },
+    {
+      "id": "ft-frontier",
+      "title": "Fine-Tuning a Frontier Model",
+      "short": "Fine-tuning",
+      "part": 4
+    },
+    {
+      "id": "qlora",
+      "title": "QLoRA: Fine-Tuning an Open Model",
+      "short": "QLoRA",
+      "part": 4
+    },
+    {
+      "id": "modal-deploy",
+      "title": "Deploying a Model with Modal",
+      "short": "Modal",
+      "part": 4
+    },
+    {
+      "id": "agents",
+      "title": "Seven Agents Working Together",
+      "short": "Agents",
+      "part": 4
+    }
+  ]
+}

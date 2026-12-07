@@ -1,0 +1,229 @@
+<div class="box learn">
+<p class="box-t">In this chapter you&#x27;ll learn</p>
+<ul>
+<li>How to send your first message to an LLM, line by line</li>
+<li>What <strong>system</strong>, <strong>user</strong> and <strong>assistant</strong> messages are</li>
+<li>How the website summarizer works</li>
+<li>Why my own Day 1 exercise gave a <strong>made-up</strong> answer, and how to fix it</li>
+</ul>
+</div>
+<p><em>Course: Week 1 Day 1.</em></p>
+<h2 id="first-call--1-the-smallest-llm-program">1. The smallest LLM program</h2>
+<div class="hl"><pre><span></span><code><span class="kn">from</span> <span class="nn">dotenv</span> <span class="kn">import</span> <span class="n">load_dotenv</span>
+<span class="kn">from</span> <span class="nn">openai</span> <span class="kn">import</span> <span class="n">OpenAI</span>
+
+<span class="n">load_dotenv</span><span class="p">(</span><span class="n">override</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="n">openai</span> <span class="o">=</span> <span class="n">OpenAI</span><span class="p">()</span>
+<span class="n">MODEL</span> <span class="o">=</span> <span class="s2">&quot;gpt-6-luna&quot;</span>
+
+<span class="n">messages</span> <span class="o">=</span> <span class="p">[{</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;user&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="s2">&quot;Hello! This is my first message.&quot;</span><span class="p">}]</span>
+<span class="n">response</span> <span class="o">=</span> <span class="n">openai</span><span class="o">.</span><span class="n">chat</span><span class="o">.</span><span class="n">completions</span><span class="o">.</span><span class="n">create</span><span class="p">(</span><span class="n">model</span><span class="o">=</span><span class="n">MODEL</span><span class="p">,</span> <span class="n">messages</span><span class="o">=</span><span class="n">messages</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">response</span><span class="o">.</span><span class="n">choices</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">message</span><span class="o">.</span><span class="n">content</span><span class="p">)</span>
+</code></pre></div>
+
+<ul>
+<li><strong><code>load_dotenv(override=True)</code></strong> puts the key from <code>.env</code> into your program's environment.</li>
+<li><strong><code>OpenAI()</code></strong> makes a <strong>client</strong>: an object that knows how to talk to OpenAI. It finds <code>OPENAI_API_KEY</code> by itself.</li>
+<li><strong><code>messages</code></strong> is the conversation: a <strong>list</strong> of <strong>dictionaries</strong>. Each has a <code>role</code> (who is speaking) and <code>content</code> (what they said).</li>
+<li><strong><code>chat.completions.create(...)</code></strong> sends it and waits. The name means <em>"here's a chat, please complete it"</em>.</li>
+<li><strong><code>response.choices[0].message.content</code></strong> is the answer text.</li>
+</ul>
+<h3>Why such a long path to the answer?</h3>
+<table>
+<thead>
+<tr>
+<th>Part</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>response</code></td>
+<td>The whole reply, including token counts</td>
+</tr>
+<tr>
+<td><code>.choices</code></td>
+<td>A list, because you can ask for several answers with <code>n=3</code></td>
+</tr>
+<tr>
+<td><code>[0]</code></td>
+<td>The first answer. Usually there's only one.</td>
+</tr>
+<tr>
+<td><code>.message</code></td>
+<td>The assistant's message, with a role and content</td>
+</tr>
+<tr>
+<td><code>.content</code></td>
+<td>The text itself</td>
+</tr>
+</tbody>
+</table>
+<h2 id="first-call--2-the-three-roles">2. The three roles</h2>
+<table>
+<thead>
+<tr>
+<th>Role</th>
+<th>Who</th>
+<th>Used for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>system</code></strong></td>
+<td>You, the developer</td>
+<td>The job, tone and rules. The user doesn't see it.</td>
+</tr>
+<tr>
+<td><strong><code>user</code></strong></td>
+<td>The person asking</td>
+<td>The question, plus any data</td>
+</tr>
+<tr>
+<td><strong><code>assistant</code></strong></td>
+<td>The model</td>
+<td>Its earlier replies, when you send the history back</td>
+</tr>
+</tbody>
+</table>
+<div class="box analogy">
+<p class="box-t">Think of it like a film set</p>
+<p>The <strong>system</strong> message is the director talking to the actor before the camera starts: <em>"You're a grumpy shopkeeper, keep it short."</em> The <strong>user</strong> message is the other actor's line. The <strong>assistant</strong> message is what our actor says. The audience only hears the last two.</p>
+</div>
+<p>Pick a director's note and see how the same question gets a different answer. The first one is from my own notebook.</p>
+<div class="demo" data-demo="roles"></div>
+<h2 id="first-call--3-the-website-summarizer">3. The website summarizer</h2>
+<div class="steps" role="img" aria-label="Diagram: URL then Scraper then Prompt then LLM then Screen"><div class="sbox"><b>URL</b><small><code>https://…</code></small></div><span class="sarrow" aria-hidden="true">→</span><div class="sbox"><b>Scraper</b><small>Downloads the page and keeps only the text</small></div><span class="sarrow" aria-hidden="true">→</span><div class="sbox"><b>Prompt</b><small>System: how to summarize. User: the page text</small></div><span class="sarrow" aria-hidden="true">→</span><div class="sbox"><b>LLM</b><small>Writes the summary</small></div><span class="sarrow" aria-hidden="true">→</span><div class="sbox"><b>Screen</b><small>Shown as markdown</small></div></div>
+<p><strong>Step 1: get the page text.</strong> The course gives you <code>scraper.py</code>:</p>
+<div class="hl"><pre><span></span><code><span class="k">def</span> <span class="nf">fetch_website_contents</span><span class="p">(</span><span class="n">url</span><span class="p">):</span>
+    <span class="n">response</span> <span class="o">=</span> <span class="n">requests</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">url</span><span class="p">,</span> <span class="n">headers</span><span class="o">=</span><span class="n">headers</span><span class="p">)</span>
+    <span class="n">soup</span> <span class="o">=</span> <span class="n">BeautifulSoup</span><span class="p">(</span><span class="n">response</span><span class="o">.</span><span class="n">content</span><span class="p">,</span> <span class="s2">&quot;html.parser&quot;</span><span class="p">)</span>
+    <span class="n">title</span> <span class="o">=</span> <span class="n">soup</span><span class="o">.</span><span class="n">title</span><span class="o">.</span><span class="n">string</span> <span class="k">if</span> <span class="n">soup</span><span class="o">.</span><span class="n">title</span> <span class="k">else</span> <span class="s2">&quot;No title found&quot;</span>
+    <span class="k">if</span> <span class="n">soup</span><span class="o">.</span><span class="n">body</span><span class="p">:</span>
+        <span class="k">for</span> <span class="n">irrelevant</span> <span class="ow">in</span> <span class="n">soup</span><span class="o">.</span><span class="n">body</span><span class="p">([</span><span class="s2">&quot;script&quot;</span><span class="p">,</span> <span class="s2">&quot;style&quot;</span><span class="p">,</span> <span class="s2">&quot;img&quot;</span><span class="p">,</span> <span class="s2">&quot;input&quot;</span><span class="p">]):</span>
+            <span class="n">irrelevant</span><span class="o">.</span><span class="n">decompose</span><span class="p">()</span>
+        <span class="n">text</span> <span class="o">=</span> <span class="n">soup</span><span class="o">.</span><span class="n">body</span><span class="o">.</span><span class="n">get_text</span><span class="p">(</span><span class="n">separator</span><span class="o">=</span><span class="s2">&quot;</span><span class="se">\n</span><span class="s2">&quot;</span><span class="p">,</span> <span class="n">strip</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">text</span> <span class="o">=</span> <span class="s2">&quot;&quot;</span>
+    <span class="k">return</span> <span class="p">(</span><span class="n">title</span> <span class="o">+</span> <span class="s2">&quot;</span><span class="se">\n\n</span><span class="s2">&quot;</span> <span class="o">+</span> <span class="n">text</span><span class="p">)[:</span><span class="mi">2_000</span><span class="p">]</span>
+</code></pre></div>
+
+<ul>
+<li><strong><code>requests.get</code></strong> downloads the HTML. <strong><code>headers</code></strong> makes the request look like a normal browser, because some sites block scripts.</li>
+<li><strong><code>BeautifulSoup</code></strong> turns messy HTML into something you can search.</li>
+<li><strong><code>decompose()</code></strong> deletes tags that aren't reading text.</li>
+<li><strong><code>[:2_000]</code></strong> keeps only the first 2,000 characters. <code>2_000</code> is just <code>2000</code>, easier to read.</li>
+</ul>
+<p><strong>Step 2: build the messages.</strong></p>
+<div class="hl"><pre><span></span><code><span class="n">system_prompt</span> <span class="o">=</span> <span class="s2">&quot;&quot;&quot;</span>
+<span class="s2">You are a snarky assistant that analyzes the contents of a website,</span>
+<span class="s2">and provides a short, snarky, humorous summary, ignoring text that might be navigation related.</span>
+<span class="s2">Respond in markdown. Do not wrap the markdown in a code block.</span>
+<span class="s2">&quot;&quot;&quot;</span>
+
+<span class="n">user_prompt_prefix</span> <span class="o">=</span> <span class="s2">&quot;&quot;&quot;</span>
+<span class="s2">Here are the contents of a website.</span>
+<span class="s2">Provide a short summary of this website.</span>
+<span class="s2">&quot;&quot;&quot;</span>
+
+<span class="k">def</span> <span class="nf">messages_for</span><span class="p">(</span><span class="n">website</span><span class="p">):</span>
+    <span class="k">return</span> <span class="p">[</span>
+        <span class="p">{</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;system&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="n">system_prompt</span><span class="p">},</span>
+        <span class="p">{</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;user&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="n">user_prompt_prefix</span> <span class="o">+</span> <span class="n">website</span><span class="p">}</span>
+    <span class="p">]</span>
+</code></pre></div>
+
+<p><strong>Step 3: call the model and show the result.</strong></p>
+<div class="hl"><pre><span></span><code><span class="k">def</span> <span class="nf">summarize</span><span class="p">(</span><span class="n">url</span><span class="p">):</span>
+    <span class="n">website</span> <span class="o">=</span> <span class="n">fetch_website_contents</span><span class="p">(</span><span class="n">url</span><span class="p">)</span>
+    <span class="n">response</span> <span class="o">=</span> <span class="n">openai</span><span class="o">.</span><span class="n">chat</span><span class="o">.</span><span class="n">completions</span><span class="o">.</span><span class="n">create</span><span class="p">(</span><span class="n">model</span><span class="o">=</span><span class="n">MODEL</span><span class="p">,</span> <span class="n">messages</span><span class="o">=</span><span class="n">messages_for</span><span class="p">(</span><span class="n">website</span><span class="p">))</span>
+    <span class="k">return</span> <span class="n">response</span><span class="o">.</span><span class="n">choices</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">message</span><span class="o">.</span><span class="n">content</span>
+
+<span class="n">display</span><span class="p">(</span><span class="n">Markdown</span><span class="p">(</span><span class="n">summarize</span><span class="p">(</span><span class="s2">&quot;https://edwarddonner.com&quot;</span><span class="p">)))</span>
+</code></pre></div>
+
+<p><code>display(Markdown(...))</code> makes the notebook draw real headings and bullets.</p>
+<div class="box broke">
+<p class="box-t">The model &quot;summarized&quot; a page it never saw</p>
+<p>In my Day 1 exercise I wrote:</p>
+<div class="hl"><pre><span></span><code><span class="n">messages_for</span><span class="p">(</span><span class="s2">&quot;https://en.wikipedia.org/wiki/Blindfold_Me&quot;</span><span class="p">)</span>
+</code></pre></div>
+
+<p>That sends the <strong>link as text</strong>. Nobody downloaded the page, and the model can't open links in a plain API call. It still replied confidently, with a release year and a producer, plus <em>"No recent news on the page"</em>. It had never seen the page: it guessed from the words in the URL and from training.</p>
+<p><strong>Fix:</strong> download first, then send the text.</p>
+<div class="hl"><pre><span></span><code><span class="n">page</span> <span class="o">=</span> <span class="n">fetch_website_contents</span><span class="p">(</span><span class="s2">&quot;https://en.wikipedia.org/wiki/Blindfold_Me&quot;</span><span class="p">)</span>
+<span class="n">messages_for</span><span class="p">(</span><span class="n">page</span><span class="p">)</span>
+</code></pre></div>
+
+<p>I also wrote a new <code>user_prompt</code> but the function still used the old <code>user_prompt_prefix</code>. Notebooks remember old variables, so this gave no error. My Day 2 version (<code>get_website_text</code>) fetches the page properly.</p>
+</div>
+<div class="box key">
+<p class="box-t">Hallucination</p>
+<p>When a model states something false or invented as if it were true, that's a <strong>hallucination</strong>. It isn't lying: it always produces likely-sounding text. To reduce it, <strong>give it the facts</strong> and tell it to say "I don't know" when they're missing.</p>
+</div>
+<h2 id="first-call--4-when-scraping-fails">4. When scraping fails</h2>
+<table>
+<thead>
+<tr>
+<th>Problem</th>
+<th>Why</th>
+<th>What to do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Almost empty text</td>
+<td>The site is built by JavaScript (React apps), and <code>requests</code> doesn't run JavaScript</td>
+<td>Use Playwright or Selenium, which open a real browser</td>
+</tr>
+<tr>
+<td><code>403 Forbidden</code></td>
+<td>The site blocks bots</td>
+<td>Choose another site, or use its official API</td>
+</tr>
+<tr>
+<td>Summary misses things</td>
+<td>Only 2,000 characters were kept</td>
+<td>Raise the limit and watch the cost</td>
+</tr>
+</tbody>
+</table>
+<div class="box missing">
+<p class="box-t">Make the request safer</p>
+<p>The course scraper has no timeout, so one slow site can hang your program forever, and an error page gets summarized as if it were the article. Add both protections, as I did on Day 2:</p>
+<div class="hl"><pre><span></span><code><span class="n">response</span> <span class="o">=</span> <span class="n">requests</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">url</span><span class="p">,</span> <span class="n">headers</span><span class="o">=</span><span class="n">headers</span><span class="p">,</span> <span class="n">timeout</span><span class="o">=</span><span class="mi">10</span><span class="p">)</span>
+<span class="n">response</span><span class="o">.</span><span class="n">raise_for_status</span><span class="p">()</span>
+</code></pre></div>
+
+<p><code>timeout=10</code> stops waiting if the site sends nothing for 10 seconds. <code>raise_for_status()</code> raises an error for replies like 404 or 500.</p>
+</div>
+<div class="box try">
+<p class="box-t">Practice</p>
+<p>Write an email subject-line maker: the system prompt says <em>"Suggest one subject line, at most 8 words"</em>, and the user message is the email text.</p>
+</div>
+<div class="quiz"><p class="quiz-h">Quick quiz</p>
+<div class="q" data-correct="1"><p class="qt">You send only a URL as the user message. What happens?</p><div class="opts">
+<button class="opt" type="button" data-i="0">The model opens the page and reads it</button>
+<button class="opt" type="button" data-i="1">The model guesses from the URL text and its training</button>
+<button class="opt" type="button" data-i="2">You always get an error</button>
+</div><p class="exp" hidden>A plain chat call can't browse. Your code must fetch the page.</p></div>
+<div class="q" data-correct="0"><p class="qt">Which message sets the tone and rules?</p><div class="opts">
+<button class="opt" type="button" data-i="0"><code>system</code></button>
+<button class="opt" type="button" data-i="1"><code>user</code></button>
+<button class="opt" type="button" data-i="2"><code>assistant</code></button>
+</div><p class="exp" hidden>The system message is the director's note.</p></div>
+<div class="q" data-correct="1"><p class="qt">Why is there a <code>[0]</code> in <code>response.choices[0]</code>?</p><div class="opts">
+<button class="opt" type="button" data-i="0">It means "no error"</button>
+<button class="opt" type="button" data-i="1"><code>choices</code> is a list and we want the first answer</button>
+<button class="opt" type="button" data-i="2">It's the number of tokens</button>
+</div><p class="exp" hidden>You could ask for more than one answer, so the API always returns a list.</p></div>
+</div>
+<div class="box remember">
+<p class="box-t">Remember</p>
+<ul>
+<li><code>messages</code> is a <strong>list of dicts</strong> with <code>role</code> and <code>content</code>.</li>
+<li>The answer is in <strong><code>response.choices[0].message.content</code></strong>.</li>
+<li><strong>Fetch the page yourself.</strong> Sending a link is not sending the page.</li>
+<li>A confident answer can still be invented.</li>
+</ul>
+</div>

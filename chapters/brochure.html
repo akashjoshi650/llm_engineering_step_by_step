@@ -1,0 +1,140 @@
+<div class="box learn">
+<p class="box-t">In this chapter you&#x27;ll learn</p>
+<ul>
+<li>How to chain <strong>two LLM calls</strong>: one picks links, one writes</li>
+<li>How to get <strong>JSON</strong> back from a model, and what can go wrong</li>
+<li>What <strong>one-shot prompting</strong> is</li>
+<li>How <strong>streaming</strong> gives the typewriter effect</li>
+<li>A hidden limit that throws away most of your data</li>
+</ul>
+</div>
+<p><em>Course: Week 1 Day 5.</em></p>
+<h2 id="brochure--1-the-plan">1. The plan</h2>
+<p>Give it a company name and website, get a brochure for customers, investors and job seekers.</p>
+<div class="steps" role="img" aria-label="Diagram: Links then LLM call 1 then Scraper then LLM call 2"><div class="sbox"><b>Links</b><small>Scrape every link on the home page</small></div><span class="sarrow" aria-hidden="true">→</span><div class="sbox"><b>LLM call 1</b><small>Choose the useful ones, reply in JSON</small></div><span class="sarrow" aria-hidden="true">→</span><div class="sbox"><b>Scraper</b><small>Download those pages</small></div><span class="sarrow" aria-hidden="true">→</span><div class="sbox"><b>LLM call 2</b><small>Write the brochure, streamed</small></div></div>
+<p><strong>Why use an LLM to pick links?</strong> <code>/about</code>, <code>/our-story</code> and <code>/who-we-are</code> mean the same thing. Writing <code>if</code> rules for every website is hopeless, but a model understands them.</p>
+<h2 id="brochure--2-call-1-choose-the-links-in-json">2. Call 1: choose the links, in JSON</h2>
+<div class="hl"><pre><span></span><code><span class="n">link_system_prompt</span> <span class="o">=</span> <span class="s2">&quot;&quot;&quot;</span>
+<span class="s2">You are provided with a list of links found on a webpage.</span>
+<span class="s2">You are able to decide which of the links would be most relevant to include in a brochure about the company,</span>
+<span class="s2">such as links to an About page, or a Company page, or Careers/Jobs pages.</span>
+<span class="s2">You should respond in JSON as in this example:</span>
+
+<span class="s2">{</span>
+<span class="s2">    &quot;links&quot;: [</span>
+<span class="s2">        {&quot;type&quot;: &quot;about page&quot;, &quot;url&quot;: &quot;https://full.url/goes/here/about&quot;},</span>
+<span class="s2">        {&quot;type&quot;: &quot;careers page&quot;, &quot;url&quot;: &quot;https://another.full.url/careers&quot;}</span>
+<span class="s2">    ]</span>
+<span class="s2">}</span>
+<span class="s2">&quot;&quot;&quot;</span>
+</code></pre></div>
+
+<p>Showing one example of the answer you want is <strong>one-shot prompting</strong>. No example is zero-shot. Several is few-shot.</p>
+<div class="hl"><pre><span></span><code><span class="k">def</span> <span class="nf">select_relevant_links</span><span class="p">(</span><span class="n">url</span><span class="p">):</span>
+    <span class="n">response</span> <span class="o">=</span> <span class="n">openai</span><span class="o">.</span><span class="n">chat</span><span class="o">.</span><span class="n">completions</span><span class="o">.</span><span class="n">create</span><span class="p">(</span>
+        <span class="n">model</span><span class="o">=</span><span class="n">MODEL</span><span class="p">,</span>
+        <span class="n">messages</span><span class="o">=</span><span class="p">[</span>
+            <span class="p">{</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;system&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="n">link_system_prompt</span><span class="p">},</span>
+            <span class="p">{</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;user&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="n">get_links_user_prompt</span><span class="p">(</span><span class="n">url</span><span class="p">)}</span>
+        <span class="p">],</span>
+        <span class="n">response_format</span><span class="o">=</span><span class="p">{</span><span class="s2">&quot;type&quot;</span><span class="p">:</span> <span class="s2">&quot;json_object&quot;</span><span class="p">}</span>
+    <span class="p">)</span>
+    <span class="n">result</span> <span class="o">=</span> <span class="n">response</span><span class="o">.</span><span class="n">choices</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">message</span><span class="o">.</span><span class="n">content</span>
+    <span class="k">return</span> <span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">result</span><span class="p">)</span>
+</code></pre></div>
+
+<ul>
+<li><strong><code>response_format={"type": "json_object"}</code></strong> (JSON mode) makes the model return valid JSON.</li>
+<li>The reply is still a <strong>string</strong>. <strong><code>json.loads</code></strong> turns it into a Python dict.</li>
+<li>The word "JSON" must appear in your prompt, or OpenAI returns an error.</li>
+</ul>
+<p>See what your code does with five different replies:</p>
+<div class="demo" data-demo="json"></div>
+<div class="box warn">
+<p class="box-t">JSON mode only promises valid JSON</p>
+<p>It doesn't promise <strong>your keys</strong>. The model could return <code>{"urls": [...]}</code>, and <code>links["links"]</code> would crash with a <code>KeyError</code>. The <em>Structured outputs</em> station fixes this. Also, Claude's OpenAI-compatible endpoint rejects <code>json_object</code> with a 400 error.</p>
+</div>
+<h2 id="brochure--3-join-the-pages-together">3. Join the pages together</h2>
+<div class="hl"><pre><span></span><code><span class="k">def</span> <span class="nf">fetch_page_and_all_relevant_links</span><span class="p">(</span><span class="n">url</span><span class="p">):</span>
+    <span class="n">contents</span> <span class="o">=</span> <span class="n">fetch_website_contents</span><span class="p">(</span><span class="n">url</span><span class="p">)</span>
+    <span class="n">relevant_links</span> <span class="o">=</span> <span class="n">select_relevant_links</span><span class="p">(</span><span class="n">url</span><span class="p">)</span>
+    <span class="n">result</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">&quot;## Landing Page:</span><span class="se">\n\n</span><span class="si">{</span><span class="n">contents</span><span class="si">}</span><span class="se">\n</span><span class="s2">## Relevant Links:</span><span class="se">\n</span><span class="s2">&quot;</span>
+    <span class="k">for</span> <span class="n">link</span> <span class="ow">in</span> <span class="n">relevant_links</span><span class="p">[</span><span class="s1">&#39;links&#39;</span><span class="p">]:</span>
+        <span class="n">result</span> <span class="o">+=</span> <span class="sa">f</span><span class="s2">&quot;</span><span class="se">\n\n</span><span class="s2">### Link: </span><span class="si">{</span><span class="n">link</span><span class="p">[</span><span class="s1">&#39;type&#39;</span><span class="p">]</span><span class="si">}</span><span class="se">\n</span><span class="s2">&quot;</span>
+        <span class="n">result</span> <span class="o">+=</span> <span class="n">fetch_website_contents</span><span class="p">(</span><span class="n">link</span><span class="p">[</span><span class="s2">&quot;url&quot;</span><span class="p">])</span>
+    <span class="k">return</span> <span class="n">result</span>
+</code></pre></div>
+
+<p>It builds one long text with markdown headings, so the model can tell where each page starts.</p>
+<div class="box broke">
+<p class="box-t">Most of the pages never reach the model</p>
+<p>The next function ends with:</p>
+<div class="hl"><pre><span></span><code><span class="n">user_prompt</span> <span class="o">=</span> <span class="n">user_prompt</span><span class="p">[:</span><span class="mi">5_000</span><span class="p">]</span>   <span class="c1"># Truncate if more than 5,000 characters</span>
+</code></pre></div>
+
+<p>Each page gives up to 2,000 characters, so the home page and one or two links fill the 5,000. <strong>Any pages after that are cut off completely</strong>, with no error. If the careers page is fourth, the brochure won't mention jobs.</p>
+<p><strong>Fix:</strong> today's models have huge windows, so raise the limit to about <code>20_000</code>, or give every page an equal share. Print <code>len(user_prompt)</code> before cutting so you can see it.</p>
+</div>
+<h2 id="brochure--4-call-2-write-the-brochure">4. Call 2: write the brochure</h2>
+<div class="hl"><pre><span></span><code><span class="n">brochure_system_prompt</span> <span class="o">=</span> <span class="s2">&quot;&quot;&quot;</span>
+<span class="s2">You are an assistant that analyzes the contents of several relevant pages from a company website</span>
+<span class="s2">and creates a short brochure about the company for prospective customers, investors and recruits.</span>
+<span class="s2">Respond in markdown without code blocks.</span>
+<span class="s2">Include details of company culture, customers and careers/jobs if you have the information.</span>
+<span class="s2">&quot;&quot;&quot;</span>
+</code></pre></div>
+
+<p><em>"if you have the information"</em> is important. Without it, the model may invent a company culture. Add <em>"humorous, entertaining, witty"</em> and the tone changes, with no code change.</p>
+<h2 id="brochure--5-streaming">5. Streaming</h2>
+<p>Without streaming you wait for the whole answer. With it, you show pieces as they arrive. The total time is the same, but it feels much faster.</p>
+<div class="hl"><pre><span></span><code><span class="n">stream</span> <span class="o">=</span> <span class="n">openai</span><span class="o">.</span><span class="n">chat</span><span class="o">.</span><span class="n">completions</span><span class="o">.</span><span class="n">create</span><span class="p">(</span><span class="n">model</span><span class="o">=</span><span class="n">MODEL</span><span class="p">,</span> <span class="n">messages</span><span class="o">=</span><span class="n">messages</span><span class="p">,</span> <span class="n">stream</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+
+<span class="n">response</span> <span class="o">=</span> <span class="s2">&quot;&quot;</span>
+<span class="n">display_handle</span> <span class="o">=</span> <span class="n">display</span><span class="p">(</span><span class="n">Markdown</span><span class="p">(</span><span class="s2">&quot;&quot;</span><span class="p">),</span> <span class="n">display_id</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="k">for</span> <span class="n">chunk</span> <span class="ow">in</span> <span class="n">stream</span><span class="p">:</span>
+    <span class="n">response</span> <span class="o">+=</span> <span class="n">chunk</span><span class="o">.</span><span class="n">choices</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">delta</span><span class="o">.</span><span class="n">content</span> <span class="ow">or</span> <span class="s1">&#39;&#39;</span>
+    <span class="n">update_display</span><span class="p">(</span><span class="n">Markdown</span><span class="p">(</span><span class="n">response</span><span class="p">),</span> <span class="n">display_id</span><span class="o">=</span><span class="n">display_handle</span><span class="o">.</span><span class="n">display_id</span><span class="p">)</span>
+</code></pre></div>
+
+<ul>
+<li><strong><code>stream=True</code></strong> returns something you can loop over.</li>
+<li><strong><code>delta.content</code></strong> holds only the <strong>new</strong> piece. Without streaming it's <code>message.content</code>.</li>
+<li><strong><code>or ''</code></strong>: the last chunk has <code>None</code>, and adding <code>None</code> to text crashes.</li>
+<li><strong><code>response +=</code></strong> collects the pieces, and <strong><code>update_display</code></strong> redraws the same cell.</li>
+</ul>
+<p>Watch the variables change:</p>
+<div class="demo" data-demo="streaming"></div>
+<div class="box broke">
+<p class="box-t">My &quot;Ollama version&quot; was still using OpenAI</p>
+<p>In my exercise I made an <code>ollama</code> client and wrote <code>create_brochure</code> with it. But the last line called <strong><code>stream_brochure</code></strong>, which still used <code>openai</code> and <code>gpt-4.1-mini</code>. The printed line <em>"by calling gpt-5-nano"</em> was the clue. If you think you're running free, check which <strong>client</strong> each function uses.</p>
+</div>
+<div class="box key">
+<p class="box-t">This is your first agent-style workflow</p>
+<p>One call's output becomes the next call's input. This is <strong>prompt chaining</strong>. Small, clear steps are easier to test and fix than one giant prompt.</p>
+</div>
+<div class="quiz"><p class="quiz-h">Quick quiz</p>
+<div class="q" data-correct="0"><p class="qt">What does <code>response_format={"type": "json_object"}</code> guarantee?</p><div class="opts">
+<button class="opt" type="button" data-i="0">The reply is valid JSON</button>
+<button class="opt" type="button" data-i="1">The reply has exactly the keys you want</button>
+<button class="opt" type="button" data-i="2">The reply is true</button>
+</div><p class="exp" hidden>For exact keys, use Structured Outputs.</p></div>
+<div class="q" data-correct="1"><p class="qt">Why do we write <code>delta.content or ''</code>?</p><div class="opts">
+<button class="opt" type="button" data-i="0">To make it faster</button>
+<button class="opt" type="button" data-i="1">The last chunk's content is <code>None</code></button>
+<button class="opt" type="button" data-i="2">To remove spaces</button>
+</div><p class="exp" hidden><code>None</code> + text gives a TypeError.</p></div>
+<div class="q" data-correct="1"><p class="qt">Does streaming make the full answer finish sooner?</p><div class="opts">
+<button class="opt" type="button" data-i="0">Yes, twice as fast</button>
+<button class="opt" type="button" data-i="1">No, but the first words appear sooner</button>
+</div><p class="exp" hidden>It improves how fast it feels.</p></div>
+</div>
+<div class="box remember">
+<p class="box-t">Remember</p>
+<ul>
+<li><strong>Chain</strong> small LLM calls: choose links, then write.</li>
+<li><strong>One-shot</strong> = show one example of the output.</li>
+<li>JSON mode gives a <strong>string</strong> of valid JSON. Use <code>json.loads</code>.</li>
+<li>Cutting text with <code>[:5_000]</code> loses data <strong>silently</strong>.</li>
+<li>Streaming: <code>stream=True</code>, loop, <code>delta.content or ''</code>.</li>
+</ul>
+</div>

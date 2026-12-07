@@ -1,0 +1,176 @@
+<div class="box learn">
+<p class="box-t">In this chapter you&#x27;ll learn</p>
+<ul>
+<li>How to turn any Python function into a web page</li>
+<li>What a <strong>callback</strong> is</li>
+<li>What <code>yield</code> does, and the most common streaming mistake</li>
+<li>How to add a model dropdown and build the brochure app</li>
+</ul>
+</div>
+<p><em>Course: Week 2 Day 2.</em></p>
+<h2 id="gradio--1-your-first-ui">1. Your first UI</h2>
+<div class="hl"><pre><span></span><code><span class="kn">import</span> <span class="nn">gradio</span> <span class="k">as</span> <span class="nn">gr</span>
+
+<span class="k">def</span> <span class="nf">shout</span><span class="p">(</span><span class="n">text</span><span class="p">):</span>
+    <span class="k">return</span> <span class="n">text</span><span class="o">.</span><span class="n">upper</span><span class="p">()</span>
+
+<span class="n">gr</span><span class="o">.</span><span class="n">Interface</span><span class="p">(</span><span class="n">fn</span><span class="o">=</span><span class="n">shout</span><span class="p">,</span> <span class="n">inputs</span><span class="o">=</span><span class="s2">&quot;textbox&quot;</span><span class="p">,</span> <span class="n">outputs</span><span class="o">=</span><span class="s2">&quot;textbox&quot;</span><span class="p">,</span> <span class="n">flagging_mode</span><span class="o">=</span><span class="s2">&quot;never&quot;</span><span class="p">)</span><span class="o">.</span><span class="n">launch</span><span class="p">()</span>
+</code></pre></div>
+
+<ul>
+<li><strong><code>fn=shout</code></strong> is the function to run. There are <strong>no brackets</strong>: you hand over the function, you don't call it.</li>
+<li><strong><code>inputs</code></strong> and <strong><code>outputs</code></strong> say what to draw on each side.</li>
+<li><strong><code>flagging_mode="never"</code></strong> hides the "Flag" button.</li>
+<li><strong><code>launch()</code></strong> starts a small web server, usually at <code>http://127.0.0.1:7860</code>.</li>
+</ul>
+<p>A function that someone else calls later is a <strong>callback</strong>. React's <code>onClick={handleClick}</code> is the same idea.</p>
+<div class="steps" role="img" aria-label="Diagram: You click Submit then Gradio server then `shout(&quot;hello&quot;)` then &quot;HELLO&quot;"><div class="sbox"><b>You click Submit</b><small>In the browser</small></div><span class="sarrow" aria-hidden="true">→</span><div class="sbox"><b>Gradio server</b><small>Runs on your computer</small></div><span class="sarrow" aria-hidden="true">→</span><div class="sbox"><b><code>shout("hello")</code></b><small>Your function</small></div><span class="sarrow" aria-hidden="true">→</span><div class="sbox"><b>"HELLO"</b><small>Shown in the output box</small></div></div>
+<h2 id="gradio--2-useful-launch-options">2. Useful <code>launch</code> options</h2>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>What it does</th>
+<th>Careful</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>inbrowser=True</code></td>
+<td>Opens a browser tab for you</td>
+<td></td>
+</tr>
+<tr>
+<td><code>share=True</code></td>
+<td>Gives a temporary public link through Gradio's servers</td>
+<td><strong>Anyone with the link can use your app and spend your API credit</strong></td>
+</tr>
+<tr>
+<td><code>auth=("user", "password")</code></td>
+<td>Adds a login</td>
+<td>Read the password from <code>.env</code>, don't write it in code</td>
+</tr>
+</tbody>
+</table>
+<h2 id="gradio--3-connect-it-to-an-llm">3. Connect it to an LLM</h2>
+<div class="hl"><pre><span></span><code><span class="k">def</span> <span class="nf">message_gpt</span><span class="p">(</span><span class="n">prompt</span><span class="p">):</span>
+    <span class="n">messages</span> <span class="o">=</span> <span class="p">[{</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;system&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="n">system_message</span><span class="p">},</span> <span class="p">{</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;user&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="n">prompt</span><span class="p">}]</span>
+    <span class="n">response</span> <span class="o">=</span> <span class="n">openai</span><span class="o">.</span><span class="n">chat</span><span class="o">.</span><span class="n">completions</span><span class="o">.</span><span class="n">create</span><span class="p">(</span><span class="n">model</span><span class="o">=</span><span class="n">MODEL</span><span class="p">,</span> <span class="n">messages</span><span class="o">=</span><span class="n">messages</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">response</span><span class="o">.</span><span class="n">choices</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">message</span><span class="o">.</span><span class="n">content</span>
+
+<span class="n">view</span> <span class="o">=</span> <span class="n">gr</span><span class="o">.</span><span class="n">Interface</span><span class="p">(</span>
+    <span class="n">fn</span><span class="o">=</span><span class="n">message_gpt</span><span class="p">,</span>
+    <span class="n">title</span><span class="o">=</span><span class="s2">&quot;GPT&quot;</span><span class="p">,</span>
+    <span class="n">inputs</span><span class="o">=</span><span class="p">[</span><span class="n">gr</span><span class="o">.</span><span class="n">Textbox</span><span class="p">(</span><span class="n">label</span><span class="o">=</span><span class="s2">&quot;Your message:&quot;</span><span class="p">,</span> <span class="n">lines</span><span class="o">=</span><span class="mi">7</span><span class="p">)],</span>
+    <span class="n">outputs</span><span class="o">=</span><span class="p">[</span><span class="n">gr</span><span class="o">.</span><span class="n">Markdown</span><span class="p">(</span><span class="n">label</span><span class="o">=</span><span class="s2">&quot;Response:&quot;</span><span class="p">)],</span>
+    <span class="n">examples</span><span class="o">=</span><span class="p">[</span><span class="s2">&quot;Explain the Transformer architecture to a layperson&quot;</span><span class="p">],</span>
+    <span class="n">flagging_mode</span><span class="o">=</span><span class="s2">&quot;never&quot;</span>
+<span class="p">)</span>
+<span class="n">view</span><span class="o">.</span><span class="n">launch</span><span class="p">()</span>
+</code></pre></div>
+
+<p>Only the function changed. <code>gr.Markdown</code> shows headings and bold text properly, so tell the model to <em>"respond in markdown without code blocks"</em>.</p>
+<p>The notebook changes the global variable <code>system_message</code> between cells. It's quick for experiments, but in a real app pass it as an argument.</p>
+<h2 id="gradio--4-streaming-with-yield">4. Streaming with <code>yield</code></h2>
+<p>A normal function uses <code>return</code>: one answer, then it's finished. A <strong>generator</strong> uses <code>yield</code>: it gives a value, pauses, and continues when asked for the next one.</p>
+<div class="hl"><pre><span></span><code><span class="k">def</span> <span class="nf">count</span><span class="p">():</span>
+    <span class="k">yield</span> <span class="mi">1</span>
+    <span class="k">yield</span> <span class="mi">2</span>
+    <span class="k">yield</span> <span class="mi">3</span>
+
+<span class="k">for</span> <span class="n">number</span> <span class="ow">in</span> <span class="n">count</span><span class="p">():</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">number</span><span class="p">)</span>
+</code></pre></div>
+
+<div class="box analogy">
+<p class="box-t">Think of it like dosas at a canteen</p>
+<p><code>return</code> is waiting until all ten dosas are ready and carrying them out together. <code>yield</code> is serving each one as it leaves the pan.</p>
+</div>
+<div class="hl"><pre><span></span><code><span class="k">def</span> <span class="nf">stream_gpt</span><span class="p">(</span><span class="n">prompt</span><span class="p">):</span>
+    <span class="n">messages</span> <span class="o">=</span> <span class="p">[</span>
+        <span class="p">{</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;system&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="n">system_message</span><span class="p">},</span>
+        <span class="p">{</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;user&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="n">prompt</span><span class="p">}</span>
+    <span class="p">]</span>
+    <span class="n">stream</span> <span class="o">=</span> <span class="n">openai</span><span class="o">.</span><span class="n">chat</span><span class="o">.</span><span class="n">completions</span><span class="o">.</span><span class="n">create</span><span class="p">(</span><span class="n">model</span><span class="o">=</span><span class="n">MODEL</span><span class="p">,</span> <span class="n">messages</span><span class="o">=</span><span class="n">messages</span><span class="p">,</span> <span class="n">stream</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">result</span> <span class="o">=</span> <span class="s2">&quot;&quot;</span>
+    <span class="k">for</span> <span class="n">chunk</span> <span class="ow">in</span> <span class="n">stream</span><span class="p">:</span>
+        <span class="n">result</span> <span class="o">+=</span> <span class="n">chunk</span><span class="o">.</span><span class="n">choices</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">delta</span><span class="o">.</span><span class="n">content</span> <span class="ow">or</span> <span class="s2">&quot;&quot;</span>
+        <span class="k">yield</span> <span class="n">result</span>
+</code></pre></div>
+
+<div class="box warn">
+<p class="box-t">Yield everything so far, not just the new piece</p>
+<p>Gradio <strong>replaces</strong> the box with whatever you yield. If you yield only the new piece, the user sees one word flashing at a time. Yield the growing <code>result</code>.</p>
+</div>
+<p>Try both and watch the box:</p>
+<div class="demo" data-demo="yielding"></div>
+<h2 id="gradio--5-choose-a-model">5. Choose a model</h2>
+<div class="hl"><pre><span></span><code><span class="k">def</span> <span class="nf">stream_model</span><span class="p">(</span><span class="n">prompt</span><span class="p">,</span> <span class="n">model</span><span class="p">):</span>
+    <span class="k">if</span> <span class="n">model</span> <span class="o">==</span> <span class="s2">&quot;GPT&quot;</span><span class="p">:</span>
+        <span class="n">result</span> <span class="o">=</span> <span class="n">stream_gpt</span><span class="p">(</span><span class="n">prompt</span><span class="p">)</span>
+    <span class="k">elif</span> <span class="n">model</span> <span class="o">==</span> <span class="s2">&quot;Claude&quot;</span><span class="p">:</span>
+        <span class="n">result</span> <span class="o">=</span> <span class="n">stream_claude</span><span class="p">(</span><span class="n">prompt</span><span class="p">)</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">&quot;Unknown model&quot;</span><span class="p">)</span>
+    <span class="k">yield from</span> <span class="n">result</span>
+</code></pre></div>
+
+<ul>
+<li><strong><code>yield from result</code></strong> passes along every value from another generator. It's short for <code>for x in result: yield x</code>.</li>
+<li>A function with <code>yield</code> anywhere inside is a generator, so <code>return result</code> would not work here.</li>
+</ul>
+<div class="hl"><pre><span></span><code><span class="n">view</span> <span class="o">=</span> <span class="n">gr</span><span class="o">.</span><span class="n">Interface</span><span class="p">(</span>
+    <span class="n">fn</span><span class="o">=</span><span class="n">stream_model</span><span class="p">,</span>
+    <span class="n">inputs</span><span class="o">=</span><span class="p">[</span><span class="n">gr</span><span class="o">.</span><span class="n">Textbox</span><span class="p">(</span><span class="n">label</span><span class="o">=</span><span class="s2">&quot;Your message:&quot;</span><span class="p">),</span> <span class="n">gr</span><span class="o">.</span><span class="n">Dropdown</span><span class="p">([</span><span class="s2">&quot;GPT&quot;</span><span class="p">,</span> <span class="s2">&quot;Claude&quot;</span><span class="p">],</span> <span class="n">label</span><span class="o">=</span><span class="s2">&quot;Select model&quot;</span><span class="p">,</span> <span class="n">value</span><span class="o">=</span><span class="s2">&quot;GPT&quot;</span><span class="p">)],</span>
+    <span class="n">outputs</span><span class="o">=</span><span class="p">[</span><span class="n">gr</span><span class="o">.</span><span class="n">Markdown</span><span class="p">(</span><span class="n">label</span><span class="o">=</span><span class="s2">&quot;Response:&quot;</span><span class="p">)],</span>
+    <span class="n">flagging_mode</span><span class="o">=</span><span class="s2">&quot;never&quot;</span>
+<span class="p">)</span>
+</code></pre></div>
+
+<p><strong>Inputs match arguments by order</strong>: the textbox goes to <code>prompt</code>, the dropdown to <code>model</code>.</p>
+<h2 id="gradio--6-the-brochure-app">6. The brochure app</h2>
+<div class="hl"><pre><span></span><code><span class="k">def</span> <span class="nf">stream_brochure</span><span class="p">(</span><span class="n">company_name</span><span class="p">,</span> <span class="n">url</span><span class="p">,</span> <span class="n">model</span><span class="p">):</span>
+    <span class="k">yield</span> <span class="s2">&quot;&quot;</span>
+    <span class="n">prompt</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">&quot;Please generate a company brochure for </span><span class="si">{</span><span class="n">company_name</span><span class="si">}</span><span class="s2">. Here is their landing page:</span><span class="se">\n</span><span class="s2">&quot;</span>
+    <span class="n">prompt</span> <span class="o">+=</span> <span class="n">fetch_website_contents</span><span class="p">(</span><span class="n">url</span><span class="p">)</span>
+    <span class="k">yield from</span> <span class="n">stream_model</span><span class="p">(</span><span class="n">prompt</span><span class="p">,</span> <span class="n">model</span><span class="p">)</span>
+</code></pre></div>
+
+<p><code>yield ""</code> first clears the old brochure while the page downloads.</p>
+<div class="box missing">
+<p class="box-t">Add error messages people can understand</p>
+<p>If the URL is wrong, the user just sees "Error". Show a real message:</p>
+<div class="hl"><pre><span></span><code><span class="k">try</span><span class="p">:</span>
+    <span class="n">page</span> <span class="o">=</span> <span class="n">fetch_website_contents</span><span class="p">(</span><span class="n">url</span><span class="p">)</span>
+<span class="k">except</span> <span class="n">requests</span><span class="o">.</span><span class="n">RequestException</span><span class="p">:</span>
+    <span class="k">raise</span> <span class="n">gr</span><span class="o">.</span><span class="n">Error</span><span class="p">(</span><span class="s2">&quot;I couldn&#39;t open that website. Check the address and try again.&quot;</span><span class="p">)</span>
+</code></pre></div>
+
+<p>There's also a security point: this app makes <strong>your server</strong> open any address a stranger types, including private ones like <code>http://localhost</code>. That's called <strong>SSRF</strong>. Don't put it online without allowing only public <code>https</code> sites.</p>
+</div>
+<div class="quiz"><p class="quiz-h">Quick quiz</p>
+<div class="q" data-correct="0"><p class="qt">Why do we write <code>fn=shout</code> and not <code>fn=shout()</code>?</p><div class="opts">
+<button class="opt" type="button" data-i="0">We hand over the function so Gradio can call it later</button>
+<button class="opt" type="button" data-i="1">It's a typing mistake</button>
+<button class="opt" type="button" data-i="2"><code>shout()</code> is slower</button>
+</div><p class="exp" hidden>With brackets, Python would run it immediately.</p></div>
+<div class="q" data-correct="1"><p class="qt">In a Gradio streaming function, what should each <code>yield</code> send?</p><div class="opts">
+<button class="opt" type="button" data-i="0">Only the new piece</button>
+<button class="opt" type="button" data-i="1">All the text so far</button>
+<button class="opt" type="button" data-i="2">The number of tokens</button>
+</div><p class="exp" hidden>Gradio replaces the output each time.</p></div>
+<div class="q" data-correct="1"><p class="qt">What's the danger of <code>share=True</code>?</p><div class="opts">
+<button class="opt" type="button" data-i="0">It deletes your code</button>
+<button class="opt" type="button" data-i="1">Anyone with the link can use your app and your API credit</button>
+<button class="opt" type="button" data-i="2">It makes the model worse</button>
+</div><p class="exp" hidden>Use <code>auth</code>, and close it when you're done.</p></div>
+</div>
+<div class="box remember">
+<p class="box-t">Remember</p>
+<ul>
+<li><code>gr.Interface(fn, inputs, outputs).launch()</code> = a web page for your function.</li>
+<li>Inputs go to arguments <strong>in order</strong>.</li>
+<li><code>yield</code> the <strong>whole text so far</strong>; <code>yield from</code> passes on another generator.</li>
+<li>Gradio is for demos and internal tools. For a product, use FastAPI + React.</li>
+</ul>
+</div>

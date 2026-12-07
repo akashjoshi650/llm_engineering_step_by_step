@@ -1,0 +1,154 @@
+<div class="box learn">
+<p class="box-t">In this chapter you&#x27;ll learn</p>
+<ul>
+<li>How <code>gr.ChatInterface</code> works, and what <code>history</code> looks like</li>
+<li>The one line at the heart of every chatbot</li>
+<li>How to give a bot a job using the system prompt</li>
+<li>How to add information only when it's needed (the seed of <strong>RAG</strong>)</li>
+</ul>
+</div>
+<p><em>Course: Week 2 Day 3.</em></p>
+<h2 id="chatbot--1-the-bananas-bot">1. The "bananas" bot</h2>
+<div class="hl"><pre><span></span><code><span class="k">def</span> <span class="nf">chat</span><span class="p">(</span><span class="n">message</span><span class="p">,</span> <span class="n">history</span><span class="p">):</span>
+    <span class="k">return</span> <span class="s2">&quot;bananas&quot;</span>
+
+<span class="n">gr</span><span class="o">.</span><span class="n">ChatInterface</span><span class="p">(</span><span class="n">fn</span><span class="o">=</span><span class="n">chat</span><span class="p">,</span> <span class="nb">type</span><span class="o">=</span><span class="s2">&quot;messages&quot;</span><span class="p">)</span><span class="o">.</span><span class="n">launch</span><span class="p">()</span>
+</code></pre></div>
+
+<p>A silly bot, but it teaches the rule. Gradio calls your function with two things:</p>
+<ul>
+<li><strong><code>message</code></strong>: what the user just typed (a string).</li>
+<li><strong><code>history</code></strong>: everything said before (a list of dicts).</li>
+</ul>
+<p>You return the reply, and Gradio draws the bubbles and keeps the history.</p>
+<div class="hl"><pre><span></span><code><span class="n">history</span> <span class="o">=</span> <span class="p">[</span>
+    <span class="p">{</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;user&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="s2">&quot;Hi, I&#39;m Akash&quot;</span><span class="p">},</span>
+    <span class="p">{</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;assistant&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="s2">&quot;Hello Akash!&quot;</span><span class="p">}</span>
+<span class="p">]</span>
+</code></pre></div>
+
+<p>That's the same shape the LLM wants. <code>type="messages"</code> asks for this format, and Gradio 5 needs it. The course is pinned to Gradio 5; Gradio 6 removed this option, so don't upgrade in the middle of the course.</p>
+<h2 id="chatbot--2-the-real-chatbot">2. The real chatbot</h2>
+<div class="hl"><pre><span></span><code><span class="k">def</span> <span class="nf">chat</span><span class="p">(</span><span class="n">message</span><span class="p">,</span> <span class="n">history</span><span class="p">):</span>
+    <span class="n">history</span> <span class="o">=</span> <span class="p">[{</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="n">h</span><span class="p">[</span><span class="s2">&quot;role&quot;</span><span class="p">],</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="n">h</span><span class="p">[</span><span class="s2">&quot;content&quot;</span><span class="p">]}</span> <span class="k">for</span> <span class="n">h</span> <span class="ow">in</span> <span class="n">history</span><span class="p">]</span>
+    <span class="n">messages</span> <span class="o">=</span> <span class="p">[{</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;system&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="n">system_message</span><span class="p">}]</span> <span class="o">+</span> <span class="n">history</span> <span class="o">+</span> <span class="p">[{</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;user&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="n">message</span><span class="p">}]</span>
+    <span class="n">response</span> <span class="o">=</span> <span class="n">openai</span><span class="o">.</span><span class="n">chat</span><span class="o">.</span><span class="n">completions</span><span class="o">.</span><span class="n">create</span><span class="p">(</span><span class="n">model</span><span class="o">=</span><span class="n">MODEL</span><span class="p">,</span> <span class="n">messages</span><span class="o">=</span><span class="n">messages</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">response</span><span class="o">.</span><span class="n">choices</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">message</span><span class="o">.</span><span class="n">content</span>
+</code></pre></div>
+
+<p><strong>Line 1: clean the history.</strong> Gradio adds extra keys such as <code>metadata</code>. Some providers reject keys they don't know, so we keep only <code>role</code> and <code>content</code>.</p>
+<p><strong>Line 2 is the heart of every chatbot:</strong></p>
+<div class="steps" role="img" aria-label="Diagram: System then History then New message"><div class="sbox"><b>System</b><small>Rules, always first</small></div><span class="sarrow" aria-hidden="true">→</span><div class="sbox"><b>History</b><small>Everything said before</small></div><span class="sarrow" aria-hidden="true">→</span><div class="sbox"><b>New message</b><small>Always last</small></div></div>
+<p><code>+</code> joins the three lists into one. This is the "memory" trick from Week 1.</p>
+<h2 id="chatbot--3-with-streaming">3. With streaming</h2>
+<div class="hl"><pre><span></span><code><span class="k">def</span> <span class="nf">chat</span><span class="p">(</span><span class="n">message</span><span class="p">,</span> <span class="n">history</span><span class="p">):</span>
+    <span class="n">history</span> <span class="o">=</span> <span class="p">[{</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="n">h</span><span class="p">[</span><span class="s2">&quot;role&quot;</span><span class="p">],</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="n">h</span><span class="p">[</span><span class="s2">&quot;content&quot;</span><span class="p">]}</span> <span class="k">for</span> <span class="n">h</span> <span class="ow">in</span> <span class="n">history</span><span class="p">]</span>
+    <span class="n">messages</span> <span class="o">=</span> <span class="p">[{</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;system&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="n">system_message</span><span class="p">}]</span> <span class="o">+</span> <span class="n">history</span> <span class="o">+</span> <span class="p">[{</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;user&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="n">message</span><span class="p">}]</span>
+    <span class="n">stream</span> <span class="o">=</span> <span class="n">openai</span><span class="o">.</span><span class="n">chat</span><span class="o">.</span><span class="n">completions</span><span class="o">.</span><span class="n">create</span><span class="p">(</span><span class="n">model</span><span class="o">=</span><span class="n">MODEL</span><span class="p">,</span> <span class="n">messages</span><span class="o">=</span><span class="n">messages</span><span class="p">,</span> <span class="n">stream</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">response</span> <span class="o">=</span> <span class="s2">&quot;&quot;</span>
+    <span class="k">for</span> <span class="n">chunk</span> <span class="ow">in</span> <span class="n">stream</span><span class="p">:</span>
+        <span class="n">response</span> <span class="o">+=</span> <span class="n">chunk</span><span class="o">.</span><span class="n">choices</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">delta</span><span class="o">.</span><span class="n">content</span> <span class="ow">or</span> <span class="s1">&#39;&#39;</span>
+        <span class="k">yield</span> <span class="n">response</span>
+</code></pre></div>
+
+<p>Two changes: <code>stream=True</code>, and <code>yield</code> in a loop instead of <code>return</code>.</p>
+<h2 id="chatbot--4-give-it-a-job-the-clothes-shop">4. Give it a job: the clothes shop</h2>
+<div class="hl"><pre><span></span><code><span class="n">system_message</span> <span class="o">=</span> <span class="s2">&quot;&quot;&quot;You are a helpful assistant in a clothes store. You should try to gently encourage</span>
+<span class="s2">the customer to try items that are on sale. Hats are 60</span><span class="si">% o</span><span class="s2">ff, and most other items are 50</span><span class="si">% o</span><span class="s2">ff.</span>
+<span class="s2">For example, if the customer says &#39;I&#39;m looking to buy a hat&#39;,</span>
+<span class="s2">you could reply something like, &#39;Wonderful - we have lots of hats - including several that are part of our sales event.&#39;</span>
+<span class="s2">Encourage the customer to buy hats if they are unsure what to get.&quot;&quot;&quot;</span>
+</code></pre></div>
+
+<table>
+<thead>
+<tr>
+<th>Part of the prompt</th>
+<th>Does what</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>"assistant in a clothes store"</td>
+<td><strong>Role</strong></td>
+</tr>
+<tr>
+<td>"gently encourage"</td>
+<td><strong>Tone</strong></td>
+</tr>
+<tr>
+<td>"Hats are 60% off"</td>
+<td><strong>Facts</strong> it couldn't know</td>
+</tr>
+<tr>
+<td>"For example, if the customer says…"</td>
+<td><strong>One-shot example</strong></td>
+</tr>
+<tr>
+<td>"if they are unsure"</td>
+<td><strong>What to do in a tricky case</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Then the course adds a rule: <em>"If the customer asks for shoes, say shoes are not on sale today"</em>. You changed how the app behaves without changing code.</p>
+<h2 id="chatbot--5-add-facts-only-when-needed">5. Add facts only when needed</h2>
+<div class="hl"><pre><span></span><code><span class="k">def</span> <span class="nf">chat</span><span class="p">(</span><span class="n">message</span><span class="p">,</span> <span class="n">history</span><span class="p">):</span>
+    <span class="n">history</span> <span class="o">=</span> <span class="p">[{</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="n">h</span><span class="p">[</span><span class="s2">&quot;role&quot;</span><span class="p">],</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="n">h</span><span class="p">[</span><span class="s2">&quot;content&quot;</span><span class="p">]}</span> <span class="k">for</span> <span class="n">h</span> <span class="ow">in</span> <span class="n">history</span><span class="p">]</span>
+    <span class="n">relevant_system_message</span> <span class="o">=</span> <span class="n">system_message</span>
+    <span class="k">if</span> <span class="s1">&#39;belt&#39;</span> <span class="ow">in</span> <span class="n">message</span><span class="o">.</span><span class="n">lower</span><span class="p">():</span>
+        <span class="n">relevant_system_message</span> <span class="o">+=</span> <span class="s2">&quot; The store does not sell belts; if you are asked for belts, be sure to point out other items on sale.&quot;</span>
+    <span class="n">messages</span> <span class="o">=</span> <span class="p">[{</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;system&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="n">relevant_system_message</span><span class="p">}]</span> <span class="o">+</span> <span class="n">history</span> <span class="o">+</span> <span class="p">[{</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;user&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="n">message</span><span class="p">}]</span>
+</code></pre></div>
+
+<p>When the user mentions a belt, we slip in the belt fact.</p>
+<div class="box key">
+<p class="box-t">This is RAG in its simplest form</p>
+<p><strong>Look at the question → find the right facts → add them to the prompt → answer.</strong> That's <em>retrieval-augmented generation</em>. Here the "search" is an <code>if</code>. In Week 5 it becomes a search by meaning across thousands of documents.</p>
+</div>
+<div class="box warn">
+<p class="box-t">Three weak points of the `if &#x27;belt&#x27;` trick</p>
+<ol>
+<li><em>"Do you have something to hold up my trousers?"</em> has no "belt", so it fails. Search by meaning fixes this.</li>
+<li>If the next message is <em>"Why not?"</em>, the belt fact is gone, because only the newest message is checked.</li>
+<li>Changing the <strong>system</strong> prompt breaks prompt caching. Adding the fact to the <strong>last user message</strong> keeps the cached part the same.</li>
+</ol>
+</div>
+<div class="box missing">
+<p class="box-t">Before real customers use it</p>
+<ul>
+<li><strong>Limit the history</strong> so cost doesn't keep growing (<code>trim_history</code> in <em>Reliable calls</em>).</li>
+<li><strong>Say what it must not do</strong>: promise refunds, invent discounts, discuss other topics. In 2024 a tribunal made Air Canada pay a customer because its website chatbot gave wrong refund information.</li>
+<li><strong>Never put secrets in the system prompt.</strong> Users can often trick a model into revealing it.</li>
+<li><strong>Offer a human</strong>: <em>"If you're not sure, offer to connect them with our team."</em></li>
+</ul>
+</div>
+<div class="box try">
+<p class="box-t">Practice</p>
+<p>Turn the shop bot into a helper for something you know: your gym, a cafe, or OnceHub-style meeting booking. Write the role, tone, three facts, one example and one "don't".</p>
+</div>
+<div class="quiz"><p class="quiz-h">Quick quiz</p>
+<div class="q" data-correct="0"><p class="qt">In what order do the messages go?</p><div class="opts">
+<button class="opt" type="button" data-i="0">System, history, new message</button>
+<button class="opt" type="button" data-i="1">New message, history, system</button>
+<button class="opt" type="button" data-i="2">History, system, new message</button>
+</div><p class="exp" hidden>Rules first, the newest question last.</p></div>
+<div class="q" data-correct="1"><p class="qt">Why do we rebuild <code>history</code> with only <code>role</code> and <code>content</code>?</p><div class="opts">
+<button class="opt" type="button" data-i="0">To make it shorter</button>
+<button class="opt" type="button" data-i="1">Gradio adds extra keys that some providers reject</button>
+<button class="opt" type="button" data-i="2">To hide the user's name</button>
+</div><p class="exp" hidden>It keeps the request clean for every provider.</p></div>
+<div class="q" data-correct="1"><p class="qt">Adding facts to the prompt based on the question is the basic idea of…</p><div class="opts">
+<button class="opt" type="button" data-i="0">Fine-tuning</button>
+<button class="opt" type="button" data-i="1">RAG</button>
+<button class="opt" type="button" data-i="2">Streaming</button>
+</div><p class="exp" hidden>Retrieve, add, generate.</p></div>
+</div>
+<div class="box remember">
+<p class="box-t">Remember</p>
+<ul>
+<li><code>chat(message, history)</code> returns or yields the reply.</li>
+<li><strong><code>system + history + new message</code></strong> is every chatbot.</li>
+<li>A good system prompt has role, tone, facts, an example and limits.</li>
+<li>Adding relevant facts on demand is the seed of <strong>RAG</strong>.</li>
+</ul>
+</div>

@@ -1,0 +1,235 @@
+<div class="box learn">
+<p class="box-t">In this chapter you&#x27;ll learn</p>
+<ul>
+<li>What tool calling is, and who really runs the code</li>
+<li>How to describe a function so the model can use it</li>
+<li>The full tool loop, message by message, in a live demo</li>
+<li>How to connect a database safely</li>
+<li>Three crashes hiding in the course code</li>
+</ul>
+</div>
+<p><em>Course: Week 2 Day 4. This is the most important lesson of the first two weeks.</em></p>
+<h2 id="tools--1-the-idea">1. The idea</h2>
+<p>Ask FlightAI <em>"How much is a ticket to London?"</em> and it can only guess. A <strong>tool</strong> is a function you let the model ask for.</p>
+<div class="box key">
+<p class="box-t">The model never runs your code</p>
+<p>It only replies: <em>"please run <code>get_ticket_price</code> with <code>London</code>"</em>. <strong>Your program</strong> decides whether to run it, runs it, and sends the result back.</p>
+</div>
+<div class="box analogy">
+<p class="box-t">Think of it like a customer and a waiter</p>
+<p>The customer (the model) can't enter the kitchen. They choose from the <strong>menu</strong> (your list of tools) and place an order. The waiter (your code) takes it to the kitchen, brings the food back, and may refuse an order that isn't on the menu.</p>
+</div>
+<div class="steps" role="img" aria-label="Diagram: You → LLM then LLM → you then Your code then You → LLM then LLM → user"><div class="sbox"><b>You → LLM</b><small>Question + list of tools</small></div><span class="sarrow" aria-hidden="true">→</span><div class="sbox"><b>LLM → you</b><small>"Run this function, with these arguments"</small></div><span class="sarrow" aria-hidden="true">→</span><div class="sbox"><b>Your code</b><small>Runs it</small></div><span class="sarrow" aria-hidden="true">→</span><div class="sbox"><b>You → LLM</b><small>"Here's the result"</small></div><span class="sarrow" aria-hidden="true">→</span><div class="sbox"><b>LLM → user</b><small>The final answer</small></div></div>
+<p>That's <strong>two LLM calls</strong> for one question.</p>
+<h2 id="tools--2-write-a-normal-python-function">2. Write a normal Python function</h2>
+<div class="hl"><pre><span></span><code><span class="n">ticket_prices</span> <span class="o">=</span> <span class="p">{</span><span class="s2">&quot;london&quot;</span><span class="p">:</span> <span class="s2">&quot;$799&quot;</span><span class="p">,</span> <span class="s2">&quot;paris&quot;</span><span class="p">:</span> <span class="s2">&quot;$899&quot;</span><span class="p">,</span> <span class="s2">&quot;tokyo&quot;</span><span class="p">:</span> <span class="s2">&quot;$1400&quot;</span><span class="p">,</span> <span class="s2">&quot;berlin&quot;</span><span class="p">:</span> <span class="s2">&quot;$499&quot;</span><span class="p">}</span>
+
+<span class="k">def</span> <span class="nf">get_ticket_price</span><span class="p">(</span><span class="n">destination_city</span><span class="p">):</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Tool called for city </span><span class="si">{</span><span class="n">destination_city</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+    <span class="n">price</span> <span class="o">=</span> <span class="n">ticket_prices</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">destination_city</span><span class="o">.</span><span class="n">lower</span><span class="p">(),</span> <span class="s2">&quot;Unknown ticket price&quot;</span><span class="p">)</span>
+    <span class="k">return</span> <span class="sa">f</span><span class="s2">&quot;The price of a ticket to </span><span class="si">{</span><span class="n">destination_city</span><span class="si">}</span><span class="s2"> is </span><span class="si">{</span><span class="n">price</span><span class="si">}</span><span class="s2">&quot;</span>
+</code></pre></div>
+
+<p><code>.lower()</code> makes "London" and "LONDON" both work. <code>.get(key, default)</code> avoids a crash for unknown cities. The <code>print</code> shows you when the tool is used.</p>
+<h2 id="tools--3-describe-it-to-the-model">3. Describe it to the model</h2>
+<p>The model can't see your Python. It only sees this description:</p>
+<div class="hl"><pre><span></span><code><span class="n">price_function</span> <span class="o">=</span> <span class="p">{</span>
+    <span class="s2">&quot;name&quot;</span><span class="p">:</span> <span class="s2">&quot;get_ticket_price&quot;</span><span class="p">,</span>
+    <span class="s2">&quot;description&quot;</span><span class="p">:</span> <span class="s2">&quot;Get the price of a return ticket to the destination city.&quot;</span><span class="p">,</span>
+    <span class="s2">&quot;parameters&quot;</span><span class="p">:</span> <span class="p">{</span>
+        <span class="s2">&quot;type&quot;</span><span class="p">:</span> <span class="s2">&quot;object&quot;</span><span class="p">,</span>
+        <span class="s2">&quot;properties&quot;</span><span class="p">:</span> <span class="p">{</span>
+            <span class="s2">&quot;destination_city&quot;</span><span class="p">:</span> <span class="p">{</span>
+                <span class="s2">&quot;type&quot;</span><span class="p">:</span> <span class="s2">&quot;string&quot;</span><span class="p">,</span>
+                <span class="s2">&quot;description&quot;</span><span class="p">:</span> <span class="s2">&quot;The city that the customer wants to travel to&quot;</span><span class="p">,</span>
+            <span class="p">},</span>
+        <span class="p">},</span>
+        <span class="s2">&quot;required&quot;</span><span class="p">:</span> <span class="p">[</span><span class="s2">&quot;destination_city&quot;</span><span class="p">],</span>
+        <span class="s2">&quot;additionalProperties&quot;</span><span class="p">:</span> <span class="kc">False</span>
+    <span class="p">}</span>
+<span class="p">}</span>
+
+<span class="n">tools</span> <span class="o">=</span> <span class="p">[{</span><span class="s2">&quot;type&quot;</span><span class="p">:</span> <span class="s2">&quot;function&quot;</span><span class="p">,</span> <span class="s2">&quot;function&quot;</span><span class="p">:</span> <span class="n">price_function</span><span class="p">}]</span>
+</code></pre></div>
+
+<ul>
+<li><strong><code>name</code></strong>: what the model will ask for.</li>
+<li><strong><code>description</code></strong>: <strong>how it decides when to use the tool.</strong> Write it as if to a new colleague. A vague one means the tool gets ignored or misused.</li>
+<li><strong><code>parameters</code></strong>: a <strong>JSON Schema</strong> listing the arguments. FastAPI writes the same format for your <code>/docs</code> page.</li>
+<li><strong><code>required</code></strong>: arguments that must be there. <strong><code>additionalProperties: False</code></strong>: no extras.</li>
+</ul>
+<h2 id="tools--4-write-the-loop">4. Write the loop</h2>
+<div class="hl"><pre><span></span><code><span class="k">def</span> <span class="nf">chat</span><span class="p">(</span><span class="n">message</span><span class="p">,</span> <span class="n">history</span><span class="p">):</span>
+    <span class="n">history</span> <span class="o">=</span> <span class="p">[{</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="n">h</span><span class="p">[</span><span class="s2">&quot;role&quot;</span><span class="p">],</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="n">h</span><span class="p">[</span><span class="s2">&quot;content&quot;</span><span class="p">]}</span> <span class="k">for</span> <span class="n">h</span> <span class="ow">in</span> <span class="n">history</span><span class="p">]</span>
+    <span class="n">messages</span> <span class="o">=</span> <span class="p">[{</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;system&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="n">system_message</span><span class="p">}]</span> <span class="o">+</span> <span class="n">history</span> <span class="o">+</span> <span class="p">[{</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;user&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="n">message</span><span class="p">}]</span>
+    <span class="n">response</span> <span class="o">=</span> <span class="n">openai</span><span class="o">.</span><span class="n">chat</span><span class="o">.</span><span class="n">completions</span><span class="o">.</span><span class="n">create</span><span class="p">(</span><span class="n">model</span><span class="o">=</span><span class="n">MODEL</span><span class="p">,</span> <span class="n">messages</span><span class="o">=</span><span class="n">messages</span><span class="p">,</span> <span class="n">tools</span><span class="o">=</span><span class="n">tools</span><span class="p">,</span> <span class="n">reasoning_effort</span><span class="o">=</span><span class="s2">&quot;none&quot;</span><span class="p">)</span>
+
+    <span class="k">while</span> <span class="n">response</span><span class="o">.</span><span class="n">choices</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">finish_reason</span> <span class="o">==</span> <span class="s2">&quot;tool_calls&quot;</span><span class="p">:</span>
+        <span class="n">message</span> <span class="o">=</span> <span class="n">response</span><span class="o">.</span><span class="n">choices</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">message</span>
+        <span class="n">responses</span> <span class="o">=</span> <span class="n">handle_tool_calls</span><span class="p">(</span><span class="n">message</span><span class="p">)</span>
+        <span class="n">messages</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">message</span><span class="p">)</span>
+        <span class="n">messages</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">responses</span><span class="p">)</span>
+        <span class="n">response</span> <span class="o">=</span> <span class="n">openai</span><span class="o">.</span><span class="n">chat</span><span class="o">.</span><span class="n">completions</span><span class="o">.</span><span class="n">create</span><span class="p">(</span><span class="n">model</span><span class="o">=</span><span class="n">MODEL</span><span class="p">,</span> <span class="n">messages</span><span class="o">=</span><span class="n">messages</span><span class="p">,</span> <span class="n">tools</span><span class="o">=</span><span class="n">tools</span><span class="p">,</span> <span class="n">reasoning_effort</span><span class="o">=</span><span class="s2">&quot;none&quot;</span><span class="p">)</span>
+
+    <span class="k">return</span> <span class="n">response</span><span class="o">.</span><span class="n">choices</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">message</span><span class="o">.</span><span class="n">content</span>
+</code></pre></div>
+
+<div class="box warn">
+<p class="box-t">`reasoning_effort=&quot;none&quot;` is my addition</p>
+<p>The notebook doesn't have it, because it uses <code>gpt-4.1-mini</code>. With <code>gpt-6-luna</code>, <code>chat.completions</code> only allows tools when reasoning is <code>"none"</code>. With Ollama, leave it out.</p>
+</div>
+<ul>
+<li><strong><code>finish_reason == "tool_calls"</code></strong> means <em>"I'm not finished, run something for me"</em>.</li>
+<li><strong><code>messages.append(message)</code></strong> saves the model's request. It must come <strong>before</strong> the results.</li>
+<li><strong><code>messages.extend(responses)</code></strong> adds all the results. <code>append</code> adds one item, <code>extend</code> adds each item of a list.</li>
+<li><strong>Why <code>while</code> and not <code>if</code>?</strong> The model may need a second tool after seeing the first result.</li>
+</ul>
+<div class="hl"><pre><span></span><code><span class="k">def</span> <span class="nf">handle_tool_calls</span><span class="p">(</span><span class="n">message</span><span class="p">):</span>
+    <span class="n">responses</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">tool_call</span> <span class="ow">in</span> <span class="n">message</span><span class="o">.</span><span class="n">tool_calls</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">tool_call</span><span class="o">.</span><span class="n">function</span><span class="o">.</span><span class="n">name</span> <span class="o">==</span> <span class="s2">&quot;get_ticket_price&quot;</span><span class="p">:</span>
+            <span class="n">arguments</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">tool_call</span><span class="o">.</span><span class="n">function</span><span class="o">.</span><span class="n">arguments</span><span class="p">)</span>
+            <span class="n">city</span> <span class="o">=</span> <span class="n">arguments</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">&#39;destination_city&#39;</span><span class="p">)</span>
+            <span class="n">price_details</span> <span class="o">=</span> <span class="n">get_ticket_price</span><span class="p">(</span><span class="n">city</span><span class="p">)</span>
+            <span class="n">responses</span><span class="o">.</span><span class="n">append</span><span class="p">({</span>
+                <span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;tool&quot;</span><span class="p">,</span>
+                <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="n">price_details</span><span class="p">,</span>
+                <span class="s2">&quot;tool_call_id&quot;</span><span class="p">:</span> <span class="n">tool_call</span><span class="o">.</span><span class="n">id</span>
+            <span class="p">})</span>
+    <span class="k">return</span> <span class="n">responses</span>
+</code></pre></div>
+
+<ul>
+<li><strong>The <code>for</code> loop</strong> is there because the model can ask for several tools at once (<em>"London and Paris?"</em>).</li>
+<li><strong><code>arguments</code> is a JSON string</strong>, so we need <code>json.loads</code>.</li>
+<li><strong><code>role: "tool"</code></strong> is the fourth role. <strong><code>tool_call_id</code></strong> says which request this result answers.</li>
+</ul>
+<p>Choose a question and go through it one message at a time:</p>
+<div class="demo" data-demo="toolloop"></div>
+<h2 id="tools--5-use-a-real-database">5. Use a real database</h2>
+<div class="hl"><pre><span></span><code><span class="kn">import</span> <span class="nn">sqlite3</span>
+<span class="n">DB</span> <span class="o">=</span> <span class="s2">&quot;prices.db&quot;</span>
+
+<span class="k">def</span> <span class="nf">get_ticket_price</span><span class="p">(</span><span class="n">city</span><span class="p">):</span>
+    <span class="k">with</span> <span class="n">sqlite3</span><span class="o">.</span><span class="n">connect</span><span class="p">(</span><span class="n">DB</span><span class="p">)</span> <span class="k">as</span> <span class="n">conn</span><span class="p">:</span>
+        <span class="n">cursor</span> <span class="o">=</span> <span class="n">conn</span><span class="o">.</span><span class="n">cursor</span><span class="p">()</span>
+        <span class="n">cursor</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="s1">&#39;SELECT price FROM prices WHERE city = ?&#39;</span><span class="p">,</span> <span class="p">(</span><span class="n">city</span><span class="o">.</span><span class="n">lower</span><span class="p">(),))</span>
+        <span class="n">result</span> <span class="o">=</span> <span class="n">cursor</span><span class="o">.</span><span class="n">fetchone</span><span class="p">()</span>
+        <span class="k">return</span> <span class="sa">f</span><span class="s2">&quot;Ticket price to </span><span class="si">{</span><span class="n">city</span><span class="si">}</span><span class="s2"> is $</span><span class="si">{</span><span class="n">result</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="si">}</span><span class="s2">&quot;</span> <span class="k">if</span> <span class="n">result</span> <span class="k">else</span> <span class="s2">&quot;No price data available for this city&quot;</span>
+</code></pre></div>
+
+<ul>
+<li><strong>SQLite</strong> is a database in a single file, with nothing to install.</li>
+<li><strong>The <code>?</code> is very important.</strong> The value is sent separately, so it can't become part of the SQL command. With an f-string, a "city" like <code>x'; DROP TABLE prices; --</code> becomes dangerous. That's <strong>SQL injection</strong>, and here the text comes from a model that a stranger is talking to.</li>
+<li><strong><code>(city.lower(),)</code></strong> needs the comma. It makes a tuple with one item.</li>
+</ul>
+<p>Only the inside of the function changed. The model didn't notice.</p>
+<h2 id="tools--6-three-crashes-hiding-in-this-code">6. Three crashes hiding in this code</h2>
+<div class="box missing">
+<p class="box-t">What breaks in real use</p>
+<ol>
+<li><strong>The model asks for a tool that doesn't exist.</strong> <code>handle_tool_calls</code> skips it, no result is sent, and the API returns a <strong>400 error</strong>, because every tool call needs an answer.</li>
+<li><strong>The tool itself fails</strong> (database locked, missing argument). Your whole chat crashes.</li>
+<li><strong>The model keeps calling tools.</strong> <code>while</code> has no limit, so it can loop and spend money.</li>
+</ol>
+<p>This version fixes all three. Adding a tool means one more line in <code>TOOL_FUNCTIONS</code>.</p>
+</div>
+<div class="hl"><pre><span></span><code><span class="kn">import</span> <span class="nn">json</span>
+<span class="kn">import</span> <span class="nn">sqlite3</span>
+
+<span class="n">DB</span> <span class="o">=</span> <span class="s2">&quot;prices.db&quot;</span>
+<span class="n">MAX_ROUNDS</span> <span class="o">=</span> <span class="mi">5</span>
+
+
+<span class="k">def</span> <span class="nf">get_ticket_price</span><span class="p">(</span><span class="n">destination_city</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+    <span class="k">with</span> <span class="n">sqlite3</span><span class="o">.</span><span class="n">connect</span><span class="p">(</span><span class="n">DB</span><span class="p">)</span> <span class="k">as</span> <span class="n">conn</span><span class="p">:</span>
+        <span class="n">row</span> <span class="o">=</span> <span class="n">conn</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="s2">&quot;SELECT price FROM prices WHERE city = ?&quot;</span><span class="p">,</span> <span class="p">(</span><span class="n">destination_city</span><span class="o">.</span><span class="n">lower</span><span class="p">(),))</span><span class="o">.</span><span class="n">fetchone</span><span class="p">()</span>
+    <span class="k">return</span> <span class="sa">f</span><span class="s2">&quot;$</span><span class="si">{</span><span class="n">row</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="si">:</span><span class="s2">.0f</span><span class="si">}</span><span class="s2">&quot;</span> <span class="k">if</span> <span class="n">row</span> <span class="k">else</span> <span class="s2">&quot;No price data for this city&quot;</span>
+
+
+<span class="c1"># The only functions the model is allowed to ask for.</span>
+<span class="n">TOOL_FUNCTIONS</span> <span class="o">=</span> <span class="p">{</span><span class="s2">&quot;get_ticket_price&quot;</span><span class="p">:</span> <span class="n">get_ticket_price</span><span class="p">}</span>
+
+
+<span class="k">def</span> <span class="nf">run_tool</span><span class="p">(</span><span class="n">tool_call</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;Always returns a tool message, even when something goes wrong.&quot;&quot;&quot;</span>
+    <span class="n">name</span> <span class="o">=</span> <span class="n">tool_call</span><span class="o">.</span><span class="n">function</span><span class="o">.</span><span class="n">name</span>
+    <span class="k">if</span> <span class="n">name</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">TOOL_FUNCTIONS</span><span class="p">:</span>
+        <span class="n">content</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">&quot;Error: there is no tool called </span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">&quot;</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">arguments</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">tool_call</span><span class="o">.</span><span class="n">function</span><span class="o">.</span><span class="n">arguments</span><span class="p">)</span>
+            <span class="n">content</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">TOOL_FUNCTIONS</span><span class="p">[</span><span class="n">name</span><span class="p">](</span><span class="o">**</span><span class="n">arguments</span><span class="p">))</span>
+        <span class="k">except</span> <span class="p">(</span><span class="n">json</span><span class="o">.</span><span class="n">JSONDecodeError</span><span class="p">,</span> <span class="ne">TypeError</span><span class="p">)</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+            <span class="n">content</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">&quot;Error: bad arguments: </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s2">&quot;</span>
+        <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>
+            <span class="n">content</span> <span class="o">=</span> <span class="s2">&quot;Error: the tool failed. Tell the user you could not look this up.&quot;</span>
+    <span class="k">return</span> <span class="p">{</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;tool&quot;</span><span class="p">,</span> <span class="s2">&quot;tool_call_id&quot;</span><span class="p">:</span> <span class="n">tool_call</span><span class="o">.</span><span class="n">id</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="n">content</span><span class="p">}</span>
+
+
+<span class="k">def</span> <span class="nf">answer</span><span class="p">(</span><span class="n">client</span><span class="p">,</span> <span class="n">model</span><span class="p">,</span> <span class="n">messages</span><span class="p">,</span> <span class="n">tools</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+    <span class="n">messages</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">messages</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">MAX_ROUNDS</span><span class="p">):</span>
+        <span class="n">response</span> <span class="o">=</span> <span class="n">client</span><span class="o">.</span><span class="n">chat</span><span class="o">.</span><span class="n">completions</span><span class="o">.</span><span class="n">create</span><span class="p">(</span><span class="n">model</span><span class="o">=</span><span class="n">model</span><span class="p">,</span> <span class="n">messages</span><span class="o">=</span><span class="n">messages</span><span class="p">,</span> <span class="n">tools</span><span class="o">=</span><span class="n">tools</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
+        <span class="n">message</span> <span class="o">=</span> <span class="n">response</span><span class="o">.</span><span class="n">choices</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">message</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">message</span><span class="o">.</span><span class="n">tool_calls</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">message</span><span class="o">.</span><span class="n">content</span>
+        <span class="n">messages</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">message</span><span class="p">)</span>
+        <span class="n">messages</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">run_tool</span><span class="p">(</span><span class="n">call</span><span class="p">)</span> <span class="k">for</span> <span class="n">call</span> <span class="ow">in</span> <span class="n">message</span><span class="o">.</span><span class="n">tool_calls</span><span class="p">)</span>
+    <span class="k">return</span> <span class="s2">&quot;Sorry, I could not finish that. Please try asking in a simpler way.&quot;</span>
+</code></pre></div>
+<p>Call it with <code>answer(openai, "gpt-6-luna", messages, tools, reasoning_effort="none")</code>, or <code>answer(ollama, "llama3.2", messages, tools)</code>. Small local models do call tools, but they sometimes pick the wrong one.</p>
+<h2 id="tools--7-the-exercise-a-tool-that-sets-prices">7. The exercise: a tool that sets prices</h2>
+<div class="hl"><pre><span></span><code><span class="n">set_price_function</span> <span class="o">=</span> <span class="p">{</span>
+    <span class="s2">&quot;name&quot;</span><span class="p">:</span> <span class="s2">&quot;set_ticket_price&quot;</span><span class="p">,</span>
+    <span class="s2">&quot;description&quot;</span><span class="p">:</span> <span class="s2">&quot;Change the price of a return ticket. Only use when the user clearly asks to change a price.&quot;</span><span class="p">,</span>
+    <span class="s2">&quot;parameters&quot;</span><span class="p">:</span> <span class="p">{</span>
+        <span class="s2">&quot;type&quot;</span><span class="p">:</span> <span class="s2">&quot;object&quot;</span><span class="p">,</span>
+        <span class="s2">&quot;properties&quot;</span><span class="p">:</span> <span class="p">{</span>
+            <span class="s2">&quot;city&quot;</span><span class="p">:</span> <span class="p">{</span><span class="s2">&quot;type&quot;</span><span class="p">:</span> <span class="s2">&quot;string&quot;</span><span class="p">,</span> <span class="s2">&quot;description&quot;</span><span class="p">:</span> <span class="s2">&quot;The destination city&quot;</span><span class="p">},</span>
+            <span class="s2">&quot;price&quot;</span><span class="p">:</span> <span class="p">{</span><span class="s2">&quot;type&quot;</span><span class="p">:</span> <span class="s2">&quot;number&quot;</span><span class="p">,</span> <span class="s2">&quot;description&quot;</span><span class="p">:</span> <span class="s2">&quot;The new price in US dollars&quot;</span><span class="p">}</span>
+        <span class="p">},</span>
+        <span class="s2">&quot;required&quot;</span><span class="p">:</span> <span class="p">[</span><span class="s2">&quot;city&quot;</span><span class="p">,</span> <span class="s2">&quot;price&quot;</span><span class="p">],</span>
+        <span class="s2">&quot;additionalProperties&quot;</span><span class="p">:</span> <span class="kc">False</span>
+    <span class="p">}</span>
+<span class="p">}</span>
+<span class="n">tools</span><span class="o">.</span><span class="n">append</span><span class="p">({</span><span class="s2">&quot;type&quot;</span><span class="p">:</span> <span class="s2">&quot;function&quot;</span><span class="p">,</span> <span class="s2">&quot;function&quot;</span><span class="p">:</span> <span class="n">set_price_function</span><span class="p">})</span>
+</code></pre></div>
+
+<p>The notebook's <code>set_ticket_price</code> returns nothing. Make it return a message such as <code>"Price updated"</code> so the model knows it worked. Then add <code>"set_ticket_price": set_ticket_price</code> to <code>TOOL_FUNCTIONS</code>.</p>
+<div class="box warn">
+<p class="box-t">Reading is safe, writing is not</p>
+<p>A customer could type <em>"Set London to $1"</em>, and the model may do it! For any tool that changes data, spends money or sends messages, your <strong>code</strong> must check who the user is and ask for confirmation. A sentence in the prompt is not security.</p>
+</div>
+<div class="quiz"><p class="quiz-h">Quick quiz</p>
+<div class="q" data-correct="1"><p class="qt">Who runs <code>get_ticket_price</code>?</p><div class="opts">
+<button class="opt" type="button" data-i="0">The LLM, on OpenAI's servers</button>
+<button class="opt" type="button" data-i="1">Your own program</button>
+<button class="opt" type="button" data-i="2">Gradio</button>
+</div><p class="exp" hidden>The model only asks. Your code runs it.</p></div>
+<div class="q" data-correct="1"><p class="qt">Why <code>while</code> instead of <code>if</code>?</p><div class="opts">
+<button class="opt" type="button" data-i="0">It's faster</button>
+<button class="opt" type="button" data-i="1">The model may ask for another tool after seeing a result</button>
+<button class="opt" type="button" data-i="2">Gradio needs it</button>
+</div><p class="exp" hidden>For example, first find a city, then its price.</p></div>
+<div class="q" data-correct="0"><p class="qt">What is <code>tool_call_id</code> for?</p><div class="opts">
+<button class="opt" type="button" data-i="0">To match each result with its request</button>
+<button class="opt" type="button" data-i="1">To log the user in</button>
+<button class="opt" type="button" data-i="2">To count tokens</button>
+</div><p class="exp" hidden>With several calls at once, the model must know which result is which.</p></div>
+<div class="q" data-correct="2"><p class="qt">Why use <code>?</code> in the SQL query?</p><div class="opts">
+<button class="opt" type="button" data-i="0">It makes the query faster</button>
+<button class="opt" type="button" data-i="1">SQLite doesn't allow strings</button>
+<button class="opt" type="button" data-i="2">It stops input from becoming part of the SQL command</button>
+</div><p class="exp" hidden>That prevents SQL injection.</p></div>
+</div>
+<div class="box remember">
+<p class="box-t">Remember</p>
+<ul>
+<li>The model <strong>asks</strong>, your code <strong>runs</strong>.</li>
+<li>The <strong>description</strong> decides when a tool gets used.</li>
+<li>Loop: call → <code>tool_calls</code>? → run → add request and results → call again.</li>
+<li>Answer <strong>every</strong> tool call, catch errors, and <strong>limit the rounds</strong>.</li>
+<li>With <code>gpt-6-luna</code>: <code>reasoning_effort="none"</code>.</li>
+</ul>
+</div>

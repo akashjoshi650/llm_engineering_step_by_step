@@ -1,0 +1,203 @@
+<div class="box learn">
+<p class="box-t">In this chapter you&#x27;ll learn</p>
+<ul>
+<li>How to make images and speech from code, with models that still work</li>
+<li>What <strong>base64</strong> is</li>
+<li>How <code>gr.Blocks</code> lets you design your own layout</li>
+<li>How the full airline assistant fits together, and two small bugs in it</li>
+</ul>
+</div>
+<p><em>Course: Week 2 Day 5.</em></p>
+<p><strong>Multimodal</strong> means more than text: images and sound too. FlightAI will now talk, and draw a picture of the city you ask about.</p>
+<h2 id="multimodal--1-make-an-image">1. Make an image</h2>
+<div class="hl"><pre><span></span><code><span class="kn">import</span> <span class="nn">base64</span>
+<span class="kn">from</span> <span class="nn">io</span> <span class="kn">import</span> <span class="n">BytesIO</span>
+<span class="kn">from</span> <span class="nn">PIL</span> <span class="kn">import</span> <span class="n">Image</span>
+
+<span class="k">def</span> <span class="nf">artist</span><span class="p">(</span><span class="n">city</span><span class="p">):</span>
+    <span class="n">image_response</span> <span class="o">=</span> <span class="n">openai</span><span class="o">.</span><span class="n">images</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span>
+        <span class="n">model</span><span class="o">=</span><span class="s2">&quot;gpt-image-2.6-flare&quot;</span><span class="p">,</span>
+        <span class="n">prompt</span><span class="o">=</span><span class="sa">f</span><span class="s2">&quot;An image representing a vacation in </span><span class="si">{</span><span class="n">city</span><span class="si">}</span><span class="s2">, showing tourist spots and everything unique about </span><span class="si">{</span><span class="n">city</span><span class="si">}</span><span class="s2">, in a vibrant pop-art style&quot;</span><span class="p">,</span>
+        <span class="n">size</span><span class="o">=</span><span class="s2">&quot;1024x1024&quot;</span><span class="p">,</span>
+        <span class="n">quality</span><span class="o">=</span><span class="s2">&quot;low&quot;</span><span class="p">,</span>
+        <span class="n">n</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
+    <span class="p">)</span>
+    <span class="n">image_base64</span> <span class="o">=</span> <span class="n">image_response</span><span class="o">.</span><span class="n">data</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">b64_json</span>
+    <span class="n">image_data</span> <span class="o">=</span> <span class="n">base64</span><span class="o">.</span><span class="n">b64decode</span><span class="p">(</span><span class="n">image_base64</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">Image</span><span class="o">.</span><span class="n">open</span><span class="p">(</span><span class="n">BytesIO</span><span class="p">(</span><span class="n">image_data</span><span class="p">))</span>
+</code></pre></div>
+
+<p>The notebook's <code>gpt-image-1-mini</code> was switched off on 1 December 2026, so this uses its replacement. I also added <code>quality="low"</code> to keep the price down.</p>
+<ul>
+<li><strong>Base64</strong> writes a file as plain letters and numbers, so a picture can travel inside JSON.</li>
+<li><strong><code>b64decode</code></strong> turns it back into real image bytes.</li>
+<li><strong><code>BytesIO</code></strong> lets those bytes act like an open file, so nothing is saved to disk.</li>
+<li><strong><code>Image.open</code></strong> gives a picture Gradio can show.</li>
+</ul>
+<div class="box warn">
+<p class="box-t">Images cost far more than text</p>
+<p>One low-quality 1024×1024 image costs roughly 2 to 3 US cents. That's the price of hundreds of short text replies from <code>gpt-6-luna</code>. Test with the <code>artist</code> line switched off.</p>
+</div>
+<h2 id="multimodal--2-make-it-speak">2. Make it speak</h2>
+<div class="hl"><pre><span></span><code><span class="k">def</span> <span class="nf">talker</span><span class="p">(</span><span class="n">message</span><span class="p">):</span>
+    <span class="n">response</span> <span class="o">=</span> <span class="n">openai</span><span class="o">.</span><span class="n">audio</span><span class="o">.</span><span class="n">speech</span><span class="o">.</span><span class="n">create</span><span class="p">(</span>
+        <span class="n">model</span><span class="o">=</span><span class="s2">&quot;gpt-4o-mini-tts&quot;</span><span class="p">,</span>
+        <span class="n">voice</span><span class="o">=</span><span class="s2">&quot;onyx&quot;</span><span class="p">,</span>
+        <span class="nb">input</span><span class="o">=</span><span class="n">message</span>
+    <span class="p">)</span>
+    <span class="k">return</span> <span class="n">response</span><span class="o">.</span><span class="n">content</span>
+</code></pre></div>
+
+<p>This works only <strong>until 6 January 2027</strong>. OpenAI suggests a realtime model instead, and that one doesn't work with this simple call.</p>
+<div class="box missing">
+<p class="box-t">A free voice that nobody can switch off</p>
+<p><code>pyttsx3</code> uses the voices already in Windows. Install it with <code>uv add pyttsx3</code>:</p>
+<div class="hl"><pre><span></span><code><span class="kn">import</span> <span class="nn">pyttsx3</span>
+
+<span class="k">def</span> <span class="nf">talker</span><span class="p">(</span><span class="n">message</span><span class="p">):</span>
+    <span class="n">engine</span> <span class="o">=</span> <span class="n">pyttsx3</span><span class="o">.</span><span class="n">init</span><span class="p">()</span>
+    <span class="n">engine</span><span class="o">.</span><span class="n">save_to_file</span><span class="p">(</span><span class="n">message</span><span class="p">,</span> <span class="s2">&quot;reply.wav&quot;</span><span class="p">)</span>
+    <span class="n">engine</span><span class="o">.</span><span class="n">runAndWait</span><span class="p">()</span>
+    <span class="k">return</span> <span class="s2">&quot;reply.wav&quot;</span>
+</code></pre></div>
+
+<p>It returns a file name instead of bytes, and <code>gr.Audio</code> accepts both. It sounds robotic. You already use Chatterbox in your dubbing skill, and that would sound much better here.</p>
+</div>
+<h2 id="multimodal--3-the-three-kinds-of-gradio-ui">3. The three kinds of Gradio UI</h2>
+<table>
+<thead>
+<tr>
+<th>Kind</th>
+<th>Use it for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>gr.Interface</code></td>
+<td>One function: inputs → outputs</td>
+</tr>
+<tr>
+<td><code>gr.ChatInterface</code></td>
+<td>A standard chatbot</td>
+</tr>
+<tr>
+<td><code>gr.Blocks</code></td>
+<td>Your own layout and your own events</td>
+</tr>
+</tbody>
+</table>
+<p><code>ChatInterface</code> can't show a picture and play sound next to the chat, so we need <code>Blocks</code>.</p>
+<h2 id="multimodal--4-the-layout">4. The layout</h2>
+<div class="hl"><pre><span></span><code><span class="k">with</span> <span class="n">gr</span><span class="o">.</span><span class="n">Blocks</span><span class="p">()</span> <span class="k">as</span> <span class="n">ui</span><span class="p">:</span>
+    <span class="k">with</span> <span class="n">gr</span><span class="o">.</span><span class="n">Row</span><span class="p">():</span>
+        <span class="n">chatbot</span> <span class="o">=</span> <span class="n">gr</span><span class="o">.</span><span class="n">Chatbot</span><span class="p">(</span><span class="n">height</span><span class="o">=</span><span class="mi">500</span><span class="p">,</span> <span class="nb">type</span><span class="o">=</span><span class="s2">&quot;messages&quot;</span><span class="p">)</span>
+        <span class="n">image_output</span> <span class="o">=</span> <span class="n">gr</span><span class="o">.</span><span class="n">Image</span><span class="p">(</span><span class="n">height</span><span class="o">=</span><span class="mi">500</span><span class="p">,</span> <span class="n">interactive</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+    <span class="k">with</span> <span class="n">gr</span><span class="o">.</span><span class="n">Row</span><span class="p">():</span>
+        <span class="n">audio_output</span> <span class="o">=</span> <span class="n">gr</span><span class="o">.</span><span class="n">Audio</span><span class="p">(</span><span class="n">autoplay</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="k">with</span> <span class="n">gr</span><span class="o">.</span><span class="n">Row</span><span class="p">():</span>
+        <span class="n">message</span> <span class="o">=</span> <span class="n">gr</span><span class="o">.</span><span class="n">Textbox</span><span class="p">(</span><span class="n">label</span><span class="o">=</span><span class="s2">&quot;Chat with our AI Assistant:&quot;</span><span class="p">)</span>
+
+    <span class="n">message</span><span class="o">.</span><span class="n">submit</span><span class="p">(</span>
+        <span class="n">put_message_in_chatbot</span><span class="p">,</span> <span class="n">inputs</span><span class="o">=</span><span class="p">[</span><span class="n">message</span><span class="p">,</span> <span class="n">chatbot</span><span class="p">],</span> <span class="n">outputs</span><span class="o">=</span><span class="p">[</span><span class="n">message</span><span class="p">,</span> <span class="n">chatbot</span><span class="p">]</span>
+    <span class="p">)</span><span class="o">.</span><span class="n">then</span><span class="p">(</span>
+        <span class="n">chat</span><span class="p">,</span> <span class="n">inputs</span><span class="o">=</span><span class="n">chatbot</span><span class="p">,</span> <span class="n">outputs</span><span class="o">=</span><span class="p">[</span><span class="n">chatbot</span><span class="p">,</span> <span class="n">audio_output</span><span class="p">,</span> <span class="n">image_output</span><span class="p">]</span>
+    <span class="p">)</span>
+
+<span class="n">ui</span><span class="o">.</span><span class="n">launch</span><span class="p">(</span><span class="n">inbrowser</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</code></pre></div>
+
+<ul>
+<li><strong><code>with gr.Row():</code></strong> puts things side by side. Everything indented under it is in that row.</li>
+<li><strong><code>message.submit(...)</code></strong> runs when the user presses Enter.</li>
+<li><strong><code>.then(...)</code></strong> runs the next function after the first one finishes.</li>
+</ul>
+<h3>Why two steps?</h3>
+<div class="hl"><pre><span></span><code><span class="k">def</span> <span class="nf">put_message_in_chatbot</span><span class="p">(</span><span class="n">message</span><span class="p">,</span> <span class="n">history</span><span class="p">):</span>
+    <span class="k">return</span> <span class="s2">&quot;&quot;</span><span class="p">,</span> <span class="n">history</span> <span class="o">+</span> <span class="p">[{</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;user&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="n">message</span><span class="p">}]</span>
+</code></pre></div>
+
+<p>This quick function empties the textbox (<code>""</code>) and shows the user's message <strong>immediately</strong>. Then the slow <code>chat</code> function runs. With one function, the user would stare at a frozen screen.</p>
+<div class="steps" role="img" aria-label="Diagram: Press Enter then Step 1, instant then Step 2, slow then Screen updates"><div class="sbox"><b>Press Enter</b><small>Event: submit</small></div><span class="sarrow" aria-hidden="true">→</span><div class="sbox"><b>Step 1, instant</b><small>Clear the box, show the message</small></div><span class="sarrow" aria-hidden="true">→</span><div class="sbox"><b>Step 2, slow</b><small>LLM → tool → LLM → voice → image</small></div><span class="sarrow" aria-hidden="true">→</span><div class="sbox"><b>Screen updates</b><small>Chat, audio and picture</small></div></div>
+<h2 id="multimodal--5-the-chat-function">5. The chat function</h2>
+<div class="hl"><pre><span></span><code><span class="k">def</span> <span class="nf">chat</span><span class="p">(</span><span class="n">history</span><span class="p">):</span>
+    <span class="n">history</span> <span class="o">=</span> <span class="p">[{</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="n">h</span><span class="p">[</span><span class="s2">&quot;role&quot;</span><span class="p">],</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="n">h</span><span class="p">[</span><span class="s2">&quot;content&quot;</span><span class="p">]}</span> <span class="k">for</span> <span class="n">h</span> <span class="ow">in</span> <span class="n">history</span><span class="p">]</span>
+    <span class="n">messages</span> <span class="o">=</span> <span class="p">[{</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;system&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="n">system_message</span><span class="p">}]</span> <span class="o">+</span> <span class="n">history</span>
+    <span class="n">response</span> <span class="o">=</span> <span class="n">openai</span><span class="o">.</span><span class="n">chat</span><span class="o">.</span><span class="n">completions</span><span class="o">.</span><span class="n">create</span><span class="p">(</span><span class="n">model</span><span class="o">=</span><span class="n">MODEL</span><span class="p">,</span> <span class="n">messages</span><span class="o">=</span><span class="n">messages</span><span class="p">,</span> <span class="n">tools</span><span class="o">=</span><span class="n">tools</span><span class="p">,</span> <span class="n">reasoning_effort</span><span class="o">=</span><span class="s2">&quot;none&quot;</span><span class="p">)</span>
+    <span class="n">cities</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="n">image</span> <span class="o">=</span> <span class="kc">None</span>
+
+    <span class="k">while</span> <span class="n">response</span><span class="o">.</span><span class="n">choices</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">finish_reason</span> <span class="o">==</span> <span class="s2">&quot;tool_calls&quot;</span><span class="p">:</span>
+        <span class="n">message</span> <span class="o">=</span> <span class="n">response</span><span class="o">.</span><span class="n">choices</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">message</span>
+        <span class="n">responses</span><span class="p">,</span> <span class="n">new_cities</span> <span class="o">=</span> <span class="n">handle_tool_calls_and_return_cities</span><span class="p">(</span><span class="n">message</span><span class="p">)</span>
+        <span class="n">cities</span> <span class="o">+=</span> <span class="n">new_cities</span>
+        <span class="n">messages</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">message</span><span class="p">)</span>
+        <span class="n">messages</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">responses</span><span class="p">)</span>
+        <span class="n">response</span> <span class="o">=</span> <span class="n">openai</span><span class="o">.</span><span class="n">chat</span><span class="o">.</span><span class="n">completions</span><span class="o">.</span><span class="n">create</span><span class="p">(</span><span class="n">model</span><span class="o">=</span><span class="n">MODEL</span><span class="p">,</span> <span class="n">messages</span><span class="o">=</span><span class="n">messages</span><span class="p">,</span> <span class="n">tools</span><span class="o">=</span><span class="n">tools</span><span class="p">,</span> <span class="n">reasoning_effort</span><span class="o">=</span><span class="s2">&quot;none&quot;</span><span class="p">)</span>
+
+    <span class="n">reply</span> <span class="o">=</span> <span class="n">response</span><span class="o">.</span><span class="n">choices</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">message</span><span class="o">.</span><span class="n">content</span>
+    <span class="n">history</span> <span class="o">+=</span> <span class="p">[{</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;assistant&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="n">reply</span><span class="p">}]</span>
+    <span class="n">voice</span> <span class="o">=</span> <span class="n">talker</span><span class="p">(</span><span class="n">reply</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">cities</span><span class="p">:</span>
+        <span class="n">image</span> <span class="o">=</span> <span class="n">artist</span><span class="p">(</span><span class="n">cities</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span>
+    <span class="k">return</span> <span class="n">history</span><span class="p">,</span> <span class="n">voice</span><span class="p">,</span> <span class="n">image</span>
+</code></pre></div>
+
+<ul>
+<li>It takes only <strong><code>history</code></strong>, because step 1 already added the new message to it.</li>
+<li>It returns <strong>three values</strong>, in the same order as <code>outputs=[chatbot, audio_output, image_output]</code>.</li>
+<li>The picture is made only if a city came up in a tool call.</li>
+</ul>
+<div class="box broke">
+<p class="box-t">Two small bugs in the notebook version</p>
+<p><strong>1. The city list gets replaced.</strong> The notebook writes <code>responses, cities = ...</code> inside the loop, so a second round of tools wipes out the first city. I used <code>cities += new_cities</code>.</p>
+<p><strong>2. Everything waits for the picture.</strong> The text is ready after a second or two, but the user sees nothing until the image is finished. Fix: make <code>chat</code> a generator and show things as they're ready.</p>
+<div class="hl"><pre><span></span><code>    <span class="k">yield</span> <span class="n">history</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="kc">None</span>
+    <span class="n">voice</span> <span class="o">=</span> <span class="n">talker</span><span class="p">(</span><span class="n">reply</span><span class="p">)</span>
+    <span class="k">yield</span> <span class="n">history</span><span class="p">,</span> <span class="n">voice</span><span class="p">,</span> <span class="kc">None</span>
+    <span class="k">if</span> <span class="n">cities</span><span class="p">:</span>
+        <span class="k">yield</span> <span class="n">history</span><span class="p">,</span> <span class="n">voice</span><span class="p">,</span> <span class="n">artist</span><span class="p">(</span><span class="n">cities</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span>
+</code></pre></div>
+</div>
+<h2 id="multimodal--6-other-kinds-of-input">6. Other kinds of input</h2>
+<div class="box missing">
+<p class="box-t">Letting the model see a picture</p>
+<p>The course makes images. Companies more often need the model to <strong>read</strong> them: bills, forms, screenshots. The <code>content</code> becomes a list:</p>
+<div class="hl"><pre><span></span><code><span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="s2">&quot;bill.jpg&quot;</span><span class="p">,</span> <span class="s2">&quot;rb&quot;</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
+    <span class="n">picture</span> <span class="o">=</span> <span class="n">base64</span><span class="o">.</span><span class="n">b64encode</span><span class="p">(</span><span class="n">f</span><span class="o">.</span><span class="n">read</span><span class="p">())</span><span class="o">.</span><span class="n">decode</span><span class="p">()</span>
+
+<span class="n">messages</span> <span class="o">=</span> <span class="p">[{</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;user&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="p">[</span>
+    <span class="p">{</span><span class="s2">&quot;type&quot;</span><span class="p">:</span> <span class="s2">&quot;text&quot;</span><span class="p">,</span> <span class="s2">&quot;text&quot;</span><span class="p">:</span> <span class="s2">&quot;What is the total on this bill?&quot;</span><span class="p">},</span>
+    <span class="p">{</span><span class="s2">&quot;type&quot;</span><span class="p">:</span> <span class="s2">&quot;image_url&quot;</span><span class="p">,</span> <span class="s2">&quot;image_url&quot;</span><span class="p">:</span> <span class="p">{</span><span class="s2">&quot;url&quot;</span><span class="p">:</span> <span class="sa">f</span><span class="s2">&quot;data:image/jpeg;base64,</span><span class="si">{</span><span class="n">picture</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">}}</span>
+<span class="p">]}]</span>
+</code></pre></div>
+
+<p>For speech <strong>input</strong>, your local Whisper setup works well and is free.</p>
+</div>
+<h2 id="multimodal--7-what-you-ve-built">7. What you've built</h2>
+<p>Text + memory + a tool + a database + voice + images + a web UI. That's a real AI assistant, and the base for the agents in Week 8. To make it portfolio-ready, change the airline to your own idea and put a 60-second demo video in the README.</p>
+<div class="quiz"><p class="quiz-h">Quick quiz</p>
+<div class="q" data-correct="1"><p class="qt">What is base64 for?</p><div class="opts">
+<button class="opt" type="button" data-i="0">Making images smaller</button>
+<button class="opt" type="button" data-i="1">Writing a file as text so it can travel inside JSON</button>
+<button class="opt" type="button" data-i="2">Encrypting secrets</button>
+</div><p class="exp" hidden>It actually makes the data about a third bigger, and it isn't secret.</p></div>
+<div class="q" data-correct="0"><p class="qt">Why is there a small function before <code>chat</code>?</p><div class="opts">
+<button class="opt" type="button" data-i="0">To show the user's message at once, before the slow part</button>
+<button class="opt" type="button" data-i="1">To check the password</button>
+<button class="opt" type="button" data-i="2">To save money</button>
+</div><p class="exp" hidden>It makes the app feel quick.</p></div>
+<div class="q" data-correct="2"><p class="qt">Which Gradio tool gives you full control of the layout?</p><div class="opts">
+<button class="opt" type="button" data-i="0"><code>gr.Interface</code></button>
+<button class="opt" type="button" data-i="1"><code>gr.ChatInterface</code></button>
+<button class="opt" type="button" data-i="2"><code>gr.Blocks</code></button>
+</div><p class="exp" hidden>Rows, columns and your own events.</p></div>
+</div>
+<div class="box remember">
+<p class="box-t">Remember</p>
+<ul>
+<li>Images arrive as <strong>base64</strong>: decode → <code>BytesIO</code> → <code>Image.open</code>.</li>
+<li>Use <code>gpt-image-2.6-flare</code> now. The OpenAI voice call ends on <strong>6 January 2027</strong>.</li>
+<li><strong><code>gr.Blocks</code></strong> + <code>.submit().then()</code> = your own app.</li>
+<li>Show text first, then voice, then the picture.</li>
+</ul>
+</div>

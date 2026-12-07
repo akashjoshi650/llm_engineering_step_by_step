@@ -1,0 +1,215 @@
+<div class="box learn">
+<p class="box-t">In this chapter you&#x27;ll learn</p>
+<ul>
+<li>A simple recipe for a good prompt</li>
+<li>Zero-shot, one-shot and few-shot, with examples</li>
+<li>Every setting you can pass in an API call</li>
+<li>How to fix a prompt that isn't working</li>
+</ul>
+</div>
+<p><em>Extra station. The course teaches prompting a little at a time; here it is in one place.</em></p>
+<h2 id="prompting--1-a-recipe-for-a-prompt">1. A recipe for a prompt</h2>
+<table>
+<thead>
+<tr>
+<th>Part</th>
+<th>Question it answers</th>
+<th>Example</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Role</strong></td>
+<td>Who are you?</td>
+<td>You are a support agent for FlightAI.</td>
+</tr>
+<tr>
+<td><strong>Task</strong></td>
+<td>What should you do?</td>
+<td>Sort this message into one category.</td>
+</tr>
+<tr>
+<td><strong>Context</strong></td>
+<td>What do you need to know?</td>
+<td>Categories: booking, refund, baggage, other.</td>
+</tr>
+<tr>
+<td><strong>Rules</strong></td>
+<td>What are the limits?</td>
+<td>If two fit, choose the more urgent one.</td>
+</tr>
+<tr>
+<td><strong>Format</strong></td>
+<td>What should the answer look like?</td>
+<td>Reply with the category name only.</td>
+</tr>
+<tr>
+<td><strong>Example</strong></td>
+<td>Can you show me?</td>
+<td>"My bag is lost" → baggage</td>
+</tr>
+</tbody>
+</table>
+<p>You don't need all six every time.</p>
+<p><strong>Weak:</strong> <code>Summarize this.</code></p>
+<p><strong>Strong:</strong></p>
+<div class="hl"><pre><span></span><code>You write summaries for a busy manager.
+Summarize the meeting notes between the &lt;notes&gt; tags.
+
+Rules:
+- At most 3 bullet points, each under 15 words.
+- Put decisions first, then tasks with the person&#39;s name.
+- If there is no decision, write &quot;No decision made&quot;.
+
+&lt;notes&gt;
+...
+&lt;/notes&gt;
+</code></pre></div>
+
+<h2 id="prompting--2-four-tricks-that-work">2. Four tricks that work</h2>
+<p><strong>Mark your data with tags.</strong> <code>&lt;notes&gt;...&lt;/notes&gt;</code> shows where your instructions stop and the data starts.</p>
+<p><strong>Say what to do, not only what to avoid.</strong> <em>"Write in short sentences"</em> works better than <em>"don't be long"</em>.</p>
+<p><strong>Give a way out.</strong> <em>"If the answer isn't in the text, say: I don't know."</em> This is the simplest protection against made-up answers.</p>
+<p><strong>Explain why.</strong> <em>"Keep it under 160 characters, because it's sent as an SMS"</em> helps the model make good choices in cases you didn't think of.</p>
+<h2 id="prompting--3-zero-one-and-few-shot">3. Zero, one and few-shot</h2>
+<table>
+<thead>
+<tr>
+<th>Name</th>
+<th>Examples given</th>
+<th>Use when</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Zero-shot</strong></td>
+<td>None</td>
+<td>The task is common and clear</td>
+</tr>
+<tr>
+<td><strong>One-shot</strong></td>
+<td>One</td>
+<td>You want a special format</td>
+</tr>
+<tr>
+<td><strong>Few-shot</strong></td>
+<td>3 to 5</td>
+<td>The task is subtle, or results vary</td>
+</tr>
+</tbody>
+</table>
+<p>You can give examples as a fake conversation. The model copies the pattern:</p>
+<div class="hl"><pre><span></span><code><span class="n">messages</span> <span class="o">=</span> <span class="p">[</span>
+    <span class="p">{</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;system&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="s2">&quot;Sort the message: booking, refund, baggage or other. One word.&quot;</span><span class="p">},</span>
+    <span class="p">{</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;user&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="s2">&quot;My suitcase never arrived&quot;</span><span class="p">},</span>
+    <span class="p">{</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;assistant&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="s2">&quot;baggage&quot;</span><span class="p">},</span>
+    <span class="p">{</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;user&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="s2">&quot;I want my money back for flight AI203&quot;</span><span class="p">},</span>
+    <span class="p">{</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;assistant&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="s2">&quot;refund&quot;</span><span class="p">},</span>
+    <span class="p">{</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;user&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="s2">&quot;Can I add one more person to my trip?&quot;</span><span class="p">}</span>
+<span class="p">]</span>
+</code></pre></div>
+
+<p>Choose <strong>different</strong> kinds of examples, including a tricky one. If they're all "baggage", the model leans towards "baggage".</p>
+<h2 id="prompting--4-step-by-step-thinking">4. Step-by-step thinking</h2>
+<p>Asking a <strong>normal</strong> model to <em>"think step by step, then give the answer"</em> helps with logic, because it writes its working before the answer. This is called <strong>chain of thought</strong>.</p>
+<p><strong>Reasoning models already do this by themselves.</strong> Don't ask for it; set <code>reasoning_effort</code> instead.</p>
+<h2 id="prompting--5-the-settings-in-an-api-call">5. The settings in an API call</h2>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>What it does</th>
+<th>Tip</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>temperature</code></td>
+<td>Randomness</td>
+<td>0 for facts and code. Remove it if the model rejects it.</td>
+</tr>
+<tr>
+<td><code>top_p</code></td>
+<td>Picks only from the most likely tokens</td>
+<td>Change this <strong>or</strong> temperature, not both</td>
+</tr>
+<tr>
+<td><code>max_completion_tokens</code></td>
+<td>The most tokens it may write</td>
+<td>Too low gives a cut-off answer. Hidden thinking counts too!</td>
+</tr>
+<tr>
+<td><code>max_tokens</code></td>
+<td>Older name for the same limit</td>
+<td>Still used by Ollama and Claude</td>
+</tr>
+<tr>
+<td><code>reasoning_effort</code></td>
+<td>How long it thinks</td>
+<td><code>"none"</code> for simple tasks</td>
+</tr>
+<tr>
+<td><code>stop</code></td>
+<td>Stops when it writes this text</td>
+<td>Not on every model</td>
+</tr>
+<tr>
+<td><code>n</code></td>
+<td>How many answers</td>
+<td>Costs <code>n</code> times the output</td>
+</tr>
+<tr>
+<td><code>stream</code></td>
+<td>Sends pieces as they're made</td>
+<td>For anything a person reads live</td>
+</tr>
+<tr>
+<td><code>seed</code></td>
+<td>Tries to repeat the same answer</td>
+<td>Not guaranteed</td>
+</tr>
+</tbody>
+</table>
+<div class="box warn">
+<p class="box-t">An empty answer with no error?</p>
+<p>With a reasoning model and a low <code>max_completion_tokens</code>, all the tokens can go on hidden thinking, leaving an empty <code>content</code> and <code>finish_reason: "length"</code>. Raise the limit or lower the effort.</p>
+</div>
+<h2 id="prompting--6-when-a-prompt-doesn-t-work">6. When a prompt doesn't work</h2>
+<ol>
+<li><strong>Print the exact messages you send.</strong> The bug is often there: an old variable, an empty page, or a URL instead of text, as in my Day 1 exercise.</li>
+<li><strong>Ask: could a clever new colleague do this from my text alone?</strong> If not, add what's missing.</li>
+<li><strong>Add an example</strong> of the answer you want.</li>
+<li><strong>Split the task</strong> into two calls.</li>
+<li><strong>Change one thing at a time</strong> and run the same test questions.</li>
+<li><strong>Try a stronger model.</strong> If it works there, your prompt is fine and the small model is the limit.</li>
+</ol>
+<div class="box tip">
+<p class="box-t">Keep prompts in files, with Git</p>
+<p>In real projects, a prompt is code. Save it in a file, commit changes, and write down why you changed it.</p>
+</div>
+<div class="quiz"><p class="quiz-h">Quick quiz</p>
+<div class="q" data-correct="1"><p class="qt">What's the simplest way to reduce made-up answers?</p><div class="opts">
+<button class="opt" type="button" data-i="0">Use capital letters</button>
+<button class="opt" type="button" data-i="1">Give the facts, and allow "I don't know"</button>
+<button class="opt" type="button" data-i="2">Set temperature to 2</button>
+</div><p class="exp" hidden>A model with facts and a way out invents less.</p></div>
+<div class="q" data-correct="1"><p class="qt">Few-shot means…</p><div class="opts">
+<button class="opt" type="button" data-i="0">Asking a few times</button>
+<button class="opt" type="button" data-i="1">Giving a few examples in the prompt</button>
+<button class="opt" type="button" data-i="2">Using a small model</button>
+</div><p class="exp" hidden>Usually 3 to 5 different examples.</p></div>
+<div class="q" data-correct="0"><p class="qt">You get an empty answer and <code>finish_reason: "length"</code> from a reasoning model. Why?</p><div class="opts">
+<button class="opt" type="button" data-i="0">Hidden thinking used up the token limit</button>
+<button class="opt" type="button" data-i="1">The API key is wrong</button>
+<button class="opt" type="button" data-i="2">The prompt was in English</button>
+</div><p class="exp" hidden>Raise the limit or lower the effort.</p></div>
+</div>
+<div class="box remember">
+<p class="box-t">Remember</p>
+<ul>
+<li>Role, task, context, rules, format, example.</li>
+<li>Use tags around data, and give the model a way out.</li>
+<li>Reasoning models: set <code>reasoning_effort</code>, don't write "think step by step".</li>
+<li>Debug by <strong>printing the messages</strong> first.</li>
+</ul>
+</div>

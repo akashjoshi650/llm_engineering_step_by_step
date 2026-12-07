@@ -1,0 +1,165 @@
+<div class="box learn">
+<p class="box-t">In this chapter you&#x27;ll learn</p>
+<ul>
+<li>Why JSON mode isn't enough</li>
+<li>How <strong>Pydantic</strong> + <code>parse()</code> gives you real Python objects</li>
+<li>How to design a good schema</li>
+<li>What to do with models that don't support it</li>
+</ul>
+</div>
+<p><em>Extra station. The course reaches this in Week 5, but every real project needs it early.</em></p>
+<h2 id="structured--1-the-problem">1. The problem</h2>
+<p>In the brochure project we asked nicely for JSON and hoped. It can go wrong in many ways:</p>
+<table>
+<thead>
+<tr>
+<th>The model returns</th>
+<th>What happens</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Sure! Here's the JSON: {...}</code></td>
+<td><code>json.loads</code> crashes</td>
+</tr>
+<tr>
+<td><code>{"urls": [...]}</code></td>
+<td><code>KeyError: 'links'</code></td>
+</tr>
+<tr>
+<td><code>{"links": "none"}</code></td>
+<td>Your loop goes through letters</td>
+</tr>
+<tr>
+<td><code>{"price": "about 500"}</code></td>
+<td>Maths fails later</td>
+</tr>
+</tbody>
+</table>
+<p>JSON mode fixes only the first. <strong>Structured Outputs</strong> fixes the shape: the model is only <em>able</em> to write tokens that match your schema.</p>
+<h2 id="structured--2-pydantic-parse">2. Pydantic + <code>parse</code></h2>
+<p>You know Pydantic from FastAPI. It's the same idea: there it checks what a <strong>client</strong> sends, here it shapes what a <strong>model</strong> sends.</p>
+<div class="hl"><pre><span></span><code><span class="kn">from</span> <span class="nn">typing</span> <span class="kn">import</span> <span class="n">Literal</span>
+<span class="kn">from</span> <span class="nn">openai</span> <span class="kn">import</span> <span class="n">OpenAI</span>
+<span class="kn">from</span> <span class="nn">pydantic</span> <span class="kn">import</span> <span class="n">BaseModel</span><span class="p">,</span> <span class="n">Field</span>
+
+
+<span class="k">class</span> <span class="nc">Link</span><span class="p">(</span><span class="n">BaseModel</span><span class="p">):</span>
+    <span class="nb">type</span><span class="p">:</span> <span class="n">Literal</span><span class="p">[</span><span class="s2">&quot;about&quot;</span><span class="p">,</span> <span class="s2">&quot;careers&quot;</span><span class="p">,</span> <span class="s2">&quot;products&quot;</span><span class="p">,</span> <span class="s2">&quot;other&quot;</span><span class="p">]</span>
+    <span class="n">url</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span><span class="n">description</span><span class="o">=</span><span class="s2">&quot;Full URL, starting with https://&quot;</span><span class="p">)</span>
+
+
+<span class="k">class</span> <span class="nc">LinkList</span><span class="p">(</span><span class="n">BaseModel</span><span class="p">):</span>
+    <span class="n">links</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Link</span><span class="p">]</span>
+
+
+<span class="k">def</span> <span class="nf">pick_links</span><span class="p">(</span><span class="n">client</span><span class="p">,</span> <span class="n">model</span><span class="p">,</span> <span class="n">page_url</span><span class="p">,</span> <span class="n">raw_links</span><span class="p">):</span>
+    <span class="n">response</span> <span class="o">=</span> <span class="n">client</span><span class="o">.</span><span class="n">chat</span><span class="o">.</span><span class="n">completions</span><span class="o">.</span><span class="n">parse</span><span class="p">(</span>
+        <span class="n">model</span><span class="o">=</span><span class="n">model</span><span class="p">,</span>
+        <span class="n">messages</span><span class="o">=</span><span class="p">[</span>
+            <span class="p">{</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;system&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="s2">&quot;Choose the links that belong in a company brochure.&quot;</span><span class="p">},</span>
+            <span class="p">{</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;user&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="sa">f</span><span class="s2">&quot;Page: </span><span class="si">{</span><span class="n">page_url</span><span class="si">}</span><span class="se">\n</span><span class="s2">Links:</span><span class="se">\n</span><span class="s2">&quot;</span> <span class="o">+</span> <span class="s2">&quot;</span><span class="se">\n</span><span class="s2">&quot;</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">raw_links</span><span class="p">)},</span>
+        <span class="p">],</span>
+        <span class="n">response_format</span><span class="o">=</span><span class="n">LinkList</span><span class="p">,</span>
+    <span class="p">)</span>
+    <span class="n">message</span> <span class="o">=</span> <span class="n">response</span><span class="o">.</span><span class="n">choices</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">message</span>
+    <span class="k">if</span> <span class="n">message</span><span class="o">.</span><span class="n">refusal</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Model refused: </span><span class="si">{</span><span class="n">message</span><span class="o">.</span><span class="n">refusal</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">message</span><span class="o">.</span><span class="n">parsed</span>
+
+
+<span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">&quot;__main__&quot;</span><span class="p">:</span>
+    <span class="n">ollama</span> <span class="o">=</span> <span class="n">OpenAI</span><span class="p">(</span><span class="n">base_url</span><span class="o">=</span><span class="s2">&quot;http://localhost:11434/v1&quot;</span><span class="p">,</span> <span class="n">api_key</span><span class="o">=</span><span class="s2">&quot;ollama&quot;</span><span class="p">)</span>
+    <span class="n">result</span> <span class="o">=</span> <span class="n">pick_links</span><span class="p">(</span><span class="n">ollama</span><span class="p">,</span> <span class="s2">&quot;llama3.2&quot;</span><span class="p">,</span> <span class="s2">&quot;https://edwarddonner.com&quot;</span><span class="p">,</span> <span class="p">[</span><span class="s2">&quot;/about-me-and-about-nebula/&quot;</span><span class="p">,</span> <span class="s2">&quot;/posts/&quot;</span><span class="p">,</span> <span class="s2">&quot;/curriculum/&quot;</span><span class="p">])</span>
+    <span class="k">for</span> <span class="n">link</span> <span class="ow">in</span> <span class="n">result</span><span class="o">.</span><span class="n">links</span><span class="p">:</span>
+        <span class="nb">print</span><span class="p">(</span><span class="n">link</span><span class="o">.</span><span class="n">type</span><span class="p">,</span> <span class="n">link</span><span class="o">.</span><span class="n">url</span><span class="p">)</span>
+</code></pre></div>
+<ul>
+<li><strong><code>LinkList</code></strong> describes the shape: a list of <code>Link</code> objects.</li>
+<li><strong><code>Literal[...]</code></strong> allows only these words, so no surprise categories.</li>
+<li><strong><code>Field(description=...)</code></strong> is a small instruction for that field.</li>
+<li><strong><code>chat.completions.parse</code></strong> replaces <code>create</code>. It sends the schema and turns the reply into a <code>LinkList</code>.</li>
+<li><strong><code>message.parsed</code></strong> is the object: <code>result.links[0].url</code>, with autocomplete. No <code>json.loads</code>.</li>
+<li><strong><code>refusal</code></strong> is filled if the model declines for safety reasons.</li>
+</ul>
+<div class="steps" role="img" aria-label="Diagram: Pydantic class then JSON Schema then Model then `message.parsed`"><div class="sbox"><b>Pydantic class</b><small>The shape you want</small></div><span class="sarrow" aria-hidden="true">→</span><div class="sbox"><b>JSON Schema</b><small>Made for you</small></div><span class="sarrow" aria-hidden="true">→</span><div class="sbox"><b>Model</b><small>Can only write matching JSON</small></div><span class="sarrow" aria-hidden="true">→</span><div class="sbox"><b><code>message.parsed</code></b><small>A real Python object</small></div></div>
+<div class="box analogy">
+<p class="box-t">Think of it like a railway form</p>
+<p>Asking for JSON in the prompt is like saying <em>"write me a letter with your travel details"</em>. Structured Outputs hands over a <strong>printed form</strong> with boxes: train number, date, class. Nothing can be written outside the boxes. But someone can still write the <strong>wrong date</strong> in the date box.</p>
+</div>
+<h2 id="structured--3-right-shape-doesn-t-mean-right-facts">3. Right shape doesn't mean right facts</h2>
+<p>The URL will be text, but it may not exist. Check facts with code:</p>
+<div class="hl"><pre><span></span><code><span class="n">good</span> <span class="o">=</span> <span class="p">[</span><span class="n">link</span> <span class="k">for</span> <span class="n">link</span> <span class="ow">in</span> <span class="n">result</span><span class="o">.</span><span class="n">links</span> <span class="k">if</span> <span class="n">link</span><span class="o">.</span><span class="n">url</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">&quot;https://&quot;</span><span class="p">)]</span>
+</code></pre></div>
+
+<p>Pydantic can also do sums for you, for example checking that the item prices add up to the invoice total. If a check fails, you can send the error back to the model and ask once more.</p>
+<h2 id="structured--4-designing-a-schema">4. Designing a schema</h2>
+<ul>
+<li><strong>Allow "unknown".</strong> Use <code>price: float | None</code>. If a number is required, the model will invent one.</li>
+<li><strong>Use <code>Literal</code></strong> for fixed choices, and include <code>"other"</code>.</li>
+<li><strong>Put reasoning first.</strong> With a non-reasoning model, a <code>reason: str</code> field <em>before</em> <code>answer</code> helps, because it writes the reason before deciding.</li>
+<li><strong>Keep it small.</strong> Two simple calls beat one giant schema.</li>
+</ul>
+<div class="hl"><pre><span></span><code><span class="k">class</span> <span class="nc">Invoice</span><span class="p">(</span><span class="n">BaseModel</span><span class="p">):</span>
+    <span class="n">vendor</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">total</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span><span class="n">description</span><span class="o">=</span><span class="s2">&quot;Grand total. Null if it is not written on the invoice.&quot;</span><span class="p">)</span>
+    <span class="n">currency</span><span class="p">:</span> <span class="n">Literal</span><span class="p">[</span><span class="s2">&quot;INR&quot;</span><span class="p">,</span> <span class="s2">&quot;USD&quot;</span><span class="p">,</span> <span class="s2">&quot;EUR&quot;</span><span class="p">,</span> <span class="s2">&quot;other&quot;</span><span class="p">]</span>
+</code></pre></div>
+
+<h2 id="structured--5-who-supports-it">5. Who supports it?</h2>
+<table>
+<thead>
+<tr>
+<th>Where</th>
+<th>How</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>OpenAI</td>
+<td><code>chat.completions.parse(..., response_format=MyModel)</code></td>
+</tr>
+<tr>
+<td>Ollama</td>
+<td>The same code works with recent versions, as in the file above</td>
+</tr>
+<tr>
+<td>Claude</td>
+<td><code>json_schema</code> works through the compatible endpoint; the <code>anthropic</code> library has its own version</td>
+</tr>
+<tr>
+<td>Anything else</td>
+<td>Ask for JSON, then check it with <code>MyModel.model_validate_json(text)</code> and retry if it fails</td>
+</tr>
+</tbody>
+</table>
+<div class="box key">
+<p class="box-t">Use it in NextRole.ai</p>
+<p>A job match is perfect for this: <code>score: int</code>, <code>matching_skills: list[str]</code>, <code>missing_skills: list[str]</code>, <code>reason: str</code>. Your React page then always gets the same fields.</p>
+</div>
+<div class="quiz"><p class="quiz-h">Quick quiz</p>
+<div class="q" data-correct="1"><p class="qt">What does Structured Outputs guarantee?</p><div class="opts">
+<button class="opt" type="button" data-i="0">True facts</button>
+<button class="opt" type="button" data-i="1">The shape: your fields and types</button>
+<button class="opt" type="button" data-i="2">Lower cost</button>
+</div><p class="exp" hidden>Facts still need checking.</p></div>
+<div class="q" data-correct="0"><p class="qt">Why make <code>total</code> a <code>float | None</code>?</p><div class="opts">
+<button class="opt" type="button" data-i="0">So the model can say "missing" instead of inventing a number</button>
+<button class="opt" type="button" data-i="1">It's faster</button>
+<button class="opt" type="button" data-i="2">Pydantic needs it</button>
+</div><p class="exp" hidden>Give the model an honest way out.</p></div>
+<div class="q" data-correct="1"><p class="qt">What does <code>message.parsed</code> contain?</p><div class="opts">
+<button class="opt" type="button" data-i="0">A JSON string</button>
+<button class="opt" type="button" data-i="1">A Pydantic object</button>
+<button class="opt" type="button" data-i="2">The token count</button>
+</div><p class="exp" hidden>You can use <code>.links</code> straight away.</p></div>
+</div>
+<div class="box remember">
+<p class="box-t">Remember</p>
+<ul>
+<li>JSON mode = valid JSON. <strong>Structured Outputs = your exact shape.</strong></li>
+<li>Write a Pydantic class and call <strong><code>parse</code></strong>.</li>
+<li>Use <code>Literal</code> for choices and <code>| None</code> for missing values.</li>
+<li>Right shape ≠ right facts. Check with code.</li>
+</ul>
+</div>

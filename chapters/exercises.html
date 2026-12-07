@@ -1,0 +1,254 @@
+<div class="box learn">
+<p class="box-t">In this chapter you&#x27;ll learn</p>
+<ul>
+<li>A full solution for the <strong>Week 1 exercise</strong> (try it yourself first!)</li>
+<li>A full solution for the <strong>Week 2 exercise</strong>, with streaming, a model switch and a tool</li>
+<li>20 interview questions with short answers</li>
+<li>A one-page cheat sheet</li>
+</ul>
+</div>
+<h2 id="exercises--1-week-1-exercise-the-tech-tutor">1. Week 1 exercise: the tech tutor</h2>
+<p><strong>The task:</strong> a tool that takes a technical question and explains it, using both GPT and Llama, with streaming.</p>
+<div class="box try">
+<p class="box-t">Try it yourself first (30 minutes)</p>
+<p>You have every piece already: the client, two roles, <code>stream=True</code> and the loop. Write it without looking, then compare.</p>
+</div>
+<div class="hl"><pre><span></span><code><span class="sd">&quot;&quot;&quot;Week 1 exercise: a tutor that explains a technical question.</span>
+
+<span class="sd">python week1_exercise.py            -&gt; free, uses Ollama</span>
+<span class="sd">python week1_exercise.py openai     -&gt; uses OpenAI (needs OPENAI_API_KEY in .env)</span>
+<span class="sd">&quot;&quot;&quot;</span>
+<span class="kn">import</span> <span class="nn">sys</span>
+<span class="kn">from</span> <span class="nn">dotenv</span> <span class="kn">import</span> <span class="n">load_dotenv</span>
+<span class="kn">from</span> <span class="nn">openai</span> <span class="kn">import</span> <span class="n">OpenAI</span>
+
+<span class="n">load_dotenv</span><span class="p">(</span><span class="n">override</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+
+<span class="n">SYSTEM</span> <span class="o">=</span> <span class="s2">&quot;&quot;&quot;You are a patient Python tutor.</span>
+<span class="s2">Explain what the code does in plain words, then why someone would write it,</span>
+<span class="s2">then show a simpler version. Keep it under 200 words.&quot;&quot;&quot;</span>
+
+<span class="n">QUESTION</span> <span class="o">=</span> <span class="s2">&quot;&quot;&quot;Please explain what this code does and why:</span>
+<span class="s2">yield from {book.get(&quot;author&quot;) for book in books if book.get(&quot;author&quot;)}&quot;&quot;&quot;</span>
+
+
+<span class="k">def</span> <span class="nf">pick_model</span><span class="p">(</span><span class="n">name</span><span class="p">):</span>
+    <span class="k">if</span> <span class="n">name</span> <span class="o">==</span> <span class="s2">&quot;openai&quot;</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">OpenAI</span><span class="p">(),</span> <span class="s2">&quot;gpt-6-luna&quot;</span>
+    <span class="k">return</span> <span class="n">OpenAI</span><span class="p">(</span><span class="n">base_url</span><span class="o">=</span><span class="s2">&quot;http://localhost:11434/v1&quot;</span><span class="p">,</span> <span class="n">api_key</span><span class="o">=</span><span class="s2">&quot;ollama&quot;</span><span class="p">),</span> <span class="s2">&quot;llama3.2&quot;</span>
+
+
+<span class="k">def</span> <span class="nf">explain</span><span class="p">(</span><span class="n">question</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="s2">&quot;ollama&quot;</span><span class="p">):</span>
+    <span class="n">client</span><span class="p">,</span> <span class="n">model</span> <span class="o">=</span> <span class="n">pick_model</span><span class="p">(</span><span class="n">name</span><span class="p">)</span>
+    <span class="n">stream</span> <span class="o">=</span> <span class="n">client</span><span class="o">.</span><span class="n">chat</span><span class="o">.</span><span class="n">completions</span><span class="o">.</span><span class="n">create</span><span class="p">(</span>
+        <span class="n">model</span><span class="o">=</span><span class="n">model</span><span class="p">,</span>
+        <span class="n">messages</span><span class="o">=</span><span class="p">[</span>
+            <span class="p">{</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;system&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="n">SYSTEM</span><span class="p">},</span>
+            <span class="p">{</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;user&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="n">question</span><span class="p">},</span>
+        <span class="p">],</span>
+        <span class="n">stream</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+    <span class="p">)</span>
+    <span class="n">answer</span> <span class="o">=</span> <span class="s2">&quot;&quot;</span>
+    <span class="k">for</span> <span class="n">chunk</span> <span class="ow">in</span> <span class="n">stream</span><span class="p">:</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">chunk</span><span class="o">.</span><span class="n">choices</span><span class="p">:</span>
+            <span class="k">continue</span>
+        <span class="n">piece</span> <span class="o">=</span> <span class="n">chunk</span><span class="o">.</span><span class="n">choices</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">delta</span><span class="o">.</span><span class="n">content</span> <span class="ow">or</span> <span class="s2">&quot;&quot;</span>
+        <span class="n">answer</span> <span class="o">+=</span> <span class="n">piece</span>
+        <span class="nb">print</span><span class="p">(</span><span class="n">piece</span><span class="p">,</span> <span class="n">end</span><span class="o">=</span><span class="s2">&quot;&quot;</span><span class="p">,</span> <span class="n">flush</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">()</span>
+    <span class="k">return</span> <span class="n">answer</span>
+
+
+<span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">&quot;__main__&quot;</span><span class="p">:</span>
+    <span class="n">explain</span><span class="p">(</span><span class="n">QUESTION</span><span class="p">,</span> <span class="n">sys</span><span class="o">.</span><span class="n">argv</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">sys</span><span class="o">.</span><span class="n">argv</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">1</span> <span class="k">else</span> <span class="s2">&quot;ollama&quot;</span><span class="p">)</span>
+</code></pre></div>
+<p>What's worth noticing:</p>
+<ul>
+<li><strong><code>pick_model</code></strong> returns the client <strong>and</strong> the model name together, so you can't mix them up (the bug from my brochure exercise).</li>
+<li><strong><code>if not chunk.choices</code></strong> skips the empty chunks that some providers send.</li>
+<li><strong><code>print(piece, end="", flush=True)</code></strong> prints without a new line, immediately.</li>
+</ul>
+<p><strong>And the answer to the question itself?</strong> <code>{book.get("author") for book in books if book.get("author")}</code> is a <strong>set comprehension</strong>: it collects every author that isn't missing, without repeats. <code>yield from</code> then hands them out one at a time.</p>
+<h2 id="exercises--2-week-2-exercise-the-tutor-with-a-ui">2. Week 2 exercise: the tutor with a UI</h2>
+<p><strong>The task:</strong> add Gradio, streaming, a system prompt, a model switch, and a tool as a bonus.</p>
+<div class="hl"><pre><span></span><code><span class="sd">&quot;&quot;&quot;Week 2 exercise: a tutor with a Gradio chat, streaming, a model switch and a tool.</span>
+
+<span class="sd">python week2_exercise.py</span>
+<span class="sd">&quot;&quot;&quot;</span>
+<span class="kn">import</span> <span class="nn">json</span>
+<span class="kn">import</span> <span class="nn">gradio</span> <span class="k">as</span> <span class="nn">gr</span>
+<span class="kn">from</span> <span class="nn">dotenv</span> <span class="kn">import</span> <span class="n">load_dotenv</span>
+<span class="kn">from</span> <span class="nn">openai</span> <span class="kn">import</span> <span class="n">OpenAI</span>
+
+<span class="n">load_dotenv</span><span class="p">(</span><span class="n">override</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+
+<span class="n">SYSTEM</span> <span class="o">=</span> <span class="s2">&quot;&quot;&quot;You are a patient tutor for someone learning LLM engineering.</span>
+<span class="s2">Use the get_definition tool when the user asks what a term means.</span>
+<span class="s2">Answer in markdown, under 200 words.&quot;&quot;&quot;</span>
+
+<span class="n">GLOSSARY</span> <span class="o">=</span> <span class="p">{</span>
+    <span class="s2">&quot;token&quot;</span><span class="p">:</span> <span class="s2">&quot;A chunk of text, often part of a word. Models read and write tokens.&quot;</span><span class="p">,</span>
+    <span class="s2">&quot;context window&quot;</span><span class="p">:</span> <span class="s2">&quot;The most tokens a model can handle in one call, input and output together.&quot;</span><span class="p">,</span>
+    <span class="s2">&quot;temperature&quot;</span><span class="p">:</span> <span class="s2">&quot;A setting for randomness when the model picks the next token.&quot;</span><span class="p">,</span>
+<span class="p">}</span>
+
+
+<span class="k">def</span> <span class="nf">get_definition</span><span class="p">(</span><span class="n">term</span><span class="p">):</span>
+    <span class="k">return</span> <span class="n">GLOSSARY</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">term</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span><span class="o">.</span><span class="n">strip</span><span class="p">(),</span> <span class="s2">&quot;Not in the glossary. Explain it yourself.&quot;</span><span class="p">)</span>
+
+
+<span class="n">TOOLS</span> <span class="o">=</span> <span class="p">[{</span><span class="s2">&quot;type&quot;</span><span class="p">:</span> <span class="s2">&quot;function&quot;</span><span class="p">,</span> <span class="s2">&quot;function&quot;</span><span class="p">:</span> <span class="p">{</span>
+    <span class="s2">&quot;name&quot;</span><span class="p">:</span> <span class="s2">&quot;get_definition&quot;</span><span class="p">,</span>
+    <span class="s2">&quot;description&quot;</span><span class="p">:</span> <span class="s2">&quot;Look up an LLM engineering term in the course glossary.&quot;</span><span class="p">,</span>
+    <span class="s2">&quot;parameters&quot;</span><span class="p">:</span> <span class="p">{</span>
+        <span class="s2">&quot;type&quot;</span><span class="p">:</span> <span class="s2">&quot;object&quot;</span><span class="p">,</span>
+        <span class="s2">&quot;properties&quot;</span><span class="p">:</span> <span class="p">{</span><span class="s2">&quot;term&quot;</span><span class="p">:</span> <span class="p">{</span><span class="s2">&quot;type&quot;</span><span class="p">:</span> <span class="s2">&quot;string&quot;</span><span class="p">,</span> <span class="s2">&quot;description&quot;</span><span class="p">:</span> <span class="s2">&quot;The term, for example &#39;token&#39;&quot;</span><span class="p">}},</span>
+        <span class="s2">&quot;required&quot;</span><span class="p">:</span> <span class="p">[</span><span class="s2">&quot;term&quot;</span><span class="p">],</span>
+        <span class="s2">&quot;additionalProperties&quot;</span><span class="p">:</span> <span class="kc">False</span><span class="p">,</span>
+    <span class="p">},</span>
+<span class="p">}}]</span>
+
+
+<span class="k">def</span> <span class="nf">pick_model</span><span class="p">(</span><span class="n">choice</span><span class="p">):</span>
+    <span class="k">if</span> <span class="n">choice</span> <span class="o">==</span> <span class="s2">&quot;GPT-6 Luna&quot;</span><span class="p">:</span>
+        <span class="c1"># This model only allows tools in Chat Completions when reasoning is off.</span>
+        <span class="k">return</span> <span class="n">OpenAI</span><span class="p">(),</span> <span class="p">{</span><span class="s2">&quot;model&quot;</span><span class="p">:</span> <span class="s2">&quot;gpt-6-luna&quot;</span><span class="p">,</span> <span class="s2">&quot;reasoning_effort&quot;</span><span class="p">:</span> <span class="s2">&quot;none&quot;</span><span class="p">}</span>
+    <span class="k">return</span> <span class="n">OpenAI</span><span class="p">(</span><span class="n">base_url</span><span class="o">=</span><span class="s2">&quot;http://localhost:11434/v1&quot;</span><span class="p">,</span> <span class="n">api_key</span><span class="o">=</span><span class="s2">&quot;ollama&quot;</span><span class="p">),</span> <span class="p">{</span><span class="s2">&quot;model&quot;</span><span class="p">:</span> <span class="s2">&quot;llama3.2&quot;</span><span class="p">}</span>
+
+
+<span class="k">def</span> <span class="nf">chat</span><span class="p">(</span><span class="n">message</span><span class="p">,</span> <span class="n">history</span><span class="p">,</span> <span class="n">choice</span><span class="p">):</span>
+    <span class="n">client</span><span class="p">,</span> <span class="n">settings</span> <span class="o">=</span> <span class="n">pick_model</span><span class="p">(</span><span class="n">choice</span><span class="p">)</span>
+    <span class="n">messages</span> <span class="o">=</span> <span class="p">[{</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;system&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="n">SYSTEM</span><span class="p">}]</span>
+    <span class="n">messages</span> <span class="o">+=</span> <span class="p">[{</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="n">h</span><span class="p">[</span><span class="s2">&quot;role&quot;</span><span class="p">],</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="n">h</span><span class="p">[</span><span class="s2">&quot;content&quot;</span><span class="p">]}</span> <span class="k">for</span> <span class="n">h</span> <span class="ow">in</span> <span class="n">history</span><span class="p">]</span>
+    <span class="n">messages</span><span class="o">.</span><span class="n">append</span><span class="p">({</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;user&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="n">message</span><span class="p">})</span>
+
+    <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">4</span><span class="p">):</span>                                   <span class="c1"># at most 4 rounds of tools</span>
+        <span class="n">stream</span> <span class="o">=</span> <span class="n">client</span><span class="o">.</span><span class="n">chat</span><span class="o">.</span><span class="n">completions</span><span class="o">.</span><span class="n">create</span><span class="p">(</span><span class="n">messages</span><span class="o">=</span><span class="n">messages</span><span class="p">,</span> <span class="n">tools</span><span class="o">=</span><span class="n">TOOLS</span><span class="p">,</span> <span class="n">stream</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="o">**</span><span class="n">settings</span><span class="p">)</span>
+        <span class="n">text</span><span class="p">,</span> <span class="n">calls</span> <span class="o">=</span> <span class="s2">&quot;&quot;</span><span class="p">,</span> <span class="p">{}</span>
+        <span class="k">for</span> <span class="n">chunk</span> <span class="ow">in</span> <span class="n">stream</span><span class="p">:</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">chunk</span><span class="o">.</span><span class="n">choices</span><span class="p">:</span>
+                <span class="k">continue</span>
+            <span class="n">delta</span> <span class="o">=</span> <span class="n">chunk</span><span class="o">.</span><span class="n">choices</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">delta</span>
+            <span class="k">if</span> <span class="n">delta</span><span class="o">.</span><span class="n">content</span><span class="p">:</span>
+                <span class="n">text</span> <span class="o">+=</span> <span class="n">delta</span><span class="o">.</span><span class="n">content</span>
+                <span class="k">yield</span> <span class="n">text</span>
+            <span class="k">for</span> <span class="n">part</span> <span class="ow">in</span> <span class="n">delta</span><span class="o">.</span><span class="n">tool_calls</span> <span class="ow">or</span> <span class="p">[]:</span>          <span class="c1"># a tool call also arrives in pieces</span>
+                <span class="n">call</span> <span class="o">=</span> <span class="n">calls</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="n">part</span><span class="o">.</span><span class="n">index</span><span class="p">,</span> <span class="p">{</span><span class="s2">&quot;id&quot;</span><span class="p">:</span> <span class="s2">&quot;&quot;</span><span class="p">,</span> <span class="s2">&quot;name&quot;</span><span class="p">:</span> <span class="s2">&quot;&quot;</span><span class="p">,</span> <span class="s2">&quot;arguments&quot;</span><span class="p">:</span> <span class="s2">&quot;&quot;</span><span class="p">})</span>
+                <span class="n">call</span><span class="p">[</span><span class="s2">&quot;id&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="n">part</span><span class="o">.</span><span class="n">id</span> <span class="ow">or</span> <span class="n">call</span><span class="p">[</span><span class="s2">&quot;id&quot;</span><span class="p">]</span>
+                <span class="n">call</span><span class="p">[</span><span class="s2">&quot;name&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="n">part</span><span class="o">.</span><span class="n">function</span><span class="o">.</span><span class="n">name</span> <span class="ow">or</span> <span class="n">call</span><span class="p">[</span><span class="s2">&quot;name&quot;</span><span class="p">]</span>
+                <span class="n">call</span><span class="p">[</span><span class="s2">&quot;arguments&quot;</span><span class="p">]</span> <span class="o">+=</span> <span class="n">part</span><span class="o">.</span><span class="n">function</span><span class="o">.</span><span class="n">arguments</span> <span class="ow">or</span> <span class="s2">&quot;&quot;</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">calls</span><span class="p">:</span>
+            <span class="k">return</span>
+        <span class="n">messages</span><span class="o">.</span><span class="n">append</span><span class="p">({</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;assistant&quot;</span><span class="p">,</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="n">text</span> <span class="ow">or</span> <span class="kc">None</span><span class="p">,</span> <span class="s2">&quot;tool_calls&quot;</span><span class="p">:</span> <span class="p">[</span>
+            <span class="p">{</span><span class="s2">&quot;id&quot;</span><span class="p">:</span> <span class="n">c</span><span class="p">[</span><span class="s2">&quot;id&quot;</span><span class="p">],</span> <span class="s2">&quot;type&quot;</span><span class="p">:</span> <span class="s2">&quot;function&quot;</span><span class="p">,</span> <span class="s2">&quot;function&quot;</span><span class="p">:</span> <span class="p">{</span><span class="s2">&quot;name&quot;</span><span class="p">:</span> <span class="n">c</span><span class="p">[</span><span class="s2">&quot;name&quot;</span><span class="p">],</span> <span class="s2">&quot;arguments&quot;</span><span class="p">:</span> <span class="n">c</span><span class="p">[</span><span class="s2">&quot;arguments&quot;</span><span class="p">]}}</span>
+            <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">calls</span><span class="o">.</span><span class="n">values</span><span class="p">()]})</span>
+        <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">calls</span><span class="o">.</span><span class="n">values</span><span class="p">():</span>
+            <span class="k">try</span><span class="p">:</span>
+                <span class="n">result</span> <span class="o">=</span> <span class="n">get_definition</span><span class="p">(</span><span class="o">**</span><span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">c</span><span class="p">[</span><span class="s2">&quot;arguments&quot;</span><span class="p">]))</span>
+            <span class="k">except</span> <span class="p">(</span><span class="n">json</span><span class="o">.</span><span class="n">JSONDecodeError</span><span class="p">,</span> <span class="ne">TypeError</span><span class="p">):</span>
+                <span class="n">result</span> <span class="o">=</span> <span class="s2">&quot;Error: bad arguments&quot;</span>
+            <span class="n">messages</span><span class="o">.</span><span class="n">append</span><span class="p">({</span><span class="s2">&quot;role&quot;</span><span class="p">:</span> <span class="s2">&quot;tool&quot;</span><span class="p">,</span> <span class="s2">&quot;tool_call_id&quot;</span><span class="p">:</span> <span class="n">c</span><span class="p">[</span><span class="s2">&quot;id&quot;</span><span class="p">],</span> <span class="s2">&quot;content&quot;</span><span class="p">:</span> <span class="n">result</span><span class="p">})</span>
+    <span class="k">yield</span> <span class="s2">&quot;Sorry, I got stuck. Please ask again.&quot;</span>
+
+
+<span class="n">ui</span> <span class="o">=</span> <span class="n">gr</span><span class="o">.</span><span class="n">ChatInterface</span><span class="p">(</span>
+    <span class="n">fn</span><span class="o">=</span><span class="n">chat</span><span class="p">,</span>
+    <span class="nb">type</span><span class="o">=</span><span class="s2">&quot;messages&quot;</span><span class="p">,</span>
+    <span class="n">title</span><span class="o">=</span><span class="s2">&quot;LLM Tutor&quot;</span><span class="p">,</span>
+    <span class="n">additional_inputs</span><span class="o">=</span><span class="p">[</span><span class="n">gr</span><span class="o">.</span><span class="n">Dropdown</span><span class="p">([</span><span class="s2">&quot;Llama 3.2 (free)&quot;</span><span class="p">,</span> <span class="s2">&quot;GPT-6 Luna&quot;</span><span class="p">],</span> <span class="n">value</span><span class="o">=</span><span class="s2">&quot;Llama 3.2 (free)&quot;</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s2">&quot;Model&quot;</span><span class="p">)],</span>
+<span class="p">)</span>
+
+<span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">&quot;__main__&quot;</span><span class="p">:</span>
+    <span class="n">ui</span><span class="o">.</span><span class="n">launch</span><span class="p">(</span><span class="n">inbrowser</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</code></pre></div>
+<p>The new part is <strong>streaming and tools together</strong>. A tool call also arrives in pieces: first the name, then the arguments a few letters at a time (<code>{"te</code>, <code>rm":</code>, <code>"tok</code>, <code>en"}</code>). So we:</p>
+<ol>
+<li>Collect the pieces in <code>calls</code>, one entry per <code>index</code>.</li>
+<li>Show text immediately if there is any.</li>
+<li>When the stream ends with no tool calls, we're finished.</li>
+<li>Otherwise, save the request, run the tools, and go round again.</li>
+</ol>
+<p><strong>Ideas to make it yours:</strong> let the tool read these notes instead of a small glossary, or add your voice assistant for speech.</p>
+<h2 id="exercises--3-interview-questions">3. Interview questions</h2>
+<h3>Basics</h3>
+<p><strong>1. What is a token?</strong> A chunk of text the model reads and writes, about ¾ of an English word. Price and context limits are counted in tokens.</p>
+<p><strong>2. Does an LLM remember earlier calls?</strong> No. Each call is stateless. The app sends the history again.</p>
+<p><strong>3. System message or user message?</strong> The system message sets role, rules and tone. The user message holds the request and its data.</p>
+<p><strong>4. What is temperature?</strong> How random the choice of the next token is. Low for facts and code, higher for ideas.</p>
+<p><strong>5. What is a hallucination, and how do you reduce it?</strong> A false statement that sounds sure. Give it facts (RAG or tools), allow "I don't know", and check the answers.</p>
+<p><strong>6. What is the context window?</strong> The most tokens in one call, input and output together.</p>
+<p><strong>7. Open model or API?</strong> Open: private, no fee per token, you control it, but you need hardware. API: best quality, no setup, pay per use.</p>
+<h3>Building</h3>
+<p><strong>8. How does tool calling work?</strong> The model returns a function name and arguments. My code runs it, sends the result as a <code>tool</code> message, and the model writes the answer.</p>
+<p><strong>9. What if the model calls a tool that doesn't exist?</strong> Send back an error as the tool result. Every call needs a reply. Limit the number of rounds.</p>
+<p><strong>10. JSON mode or Structured Outputs?</strong> JSON mode gives valid JSON. Structured Outputs also follows my schema.</p>
+<p><strong>11. Why stream?</strong> The first words appear sooner, so it feels faster. The total time is the same.</p>
+<p><strong>12. How does prompt caching work?</strong> The provider reuses work for an identical start of the prompt. Put fixed text first and changing text last.</p>
+<p><strong>13. How do you handle a chat that gets too long?</strong> Keep the last few turns, summarize older ones, or store and search them.</p>
+<p><strong>14. How do you lower cost?</strong> Smaller model, less reasoning, caching, shorter output, saved answers, batch jobs.</p>
+<h3>Production</h3>
+<p><strong>15. What is prompt injection?</strong> Text from a user or document that makes the model ignore your instructions. Limit permissions, check in code and confirm actions, because prompts alone can't stop it.</p>
+<p><strong>16. How do you test an LLM app?</strong> A fixed set of real questions, code checks where possible, an LLM judge for the rest, and a run after every change.</p>
+<p><strong>17. The API returns 429. What do you do?</strong> Retry with exponential backoff and jitter, limit how many calls run at once, and check the quota.</p>
+<p><strong>18. How do you choose a model?</strong> Test several on my own questions, compare quality, speed and cost, and take the cheapest that passes.</p>
+<p><strong>19. RAG or fine-tuning?</strong> RAG for facts that change or are private. Fine-tuning for style, format or a narrow skill. Try prompting first, then RAG.</p>
+<p><strong>20. A provider switches off your model. What now?</strong> The name is in one setting. Run the evals on the replacement, fix what changed (for example <code>reasoning_effort</code> with tools), then release. This really happened in this course.</p>
+<h2 id="exercises--4-cheat-sheet">4. Cheat sheet</h2>
+<div class="hl"><pre><span></span><code><span class="c1"># One call</span>
+<span class="n">response</span> <span class="o">=</span> <span class="n">client</span><span class="o">.</span><span class="n">chat</span><span class="o">.</span><span class="n">completions</span><span class="o">.</span><span class="n">create</span><span class="p">(</span><span class="n">model</span><span class="o">=</span><span class="n">MODEL</span><span class="p">,</span> <span class="n">messages</span><span class="o">=</span><span class="n">messages</span><span class="p">)</span>
+<span class="n">response</span><span class="o">.</span><span class="n">choices</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">message</span><span class="o">.</span><span class="n">content</span>
+
+<span class="c1"># Streaming</span>
+<span class="k">for</span> <span class="n">chunk</span> <span class="ow">in</span> <span class="n">client</span><span class="o">.</span><span class="n">chat</span><span class="o">.</span><span class="n">completions</span><span class="o">.</span><span class="n">create</span><span class="p">(</span><span class="n">model</span><span class="o">=</span><span class="n">MODEL</span><span class="p">,</span> <span class="n">messages</span><span class="o">=</span><span class="n">messages</span><span class="p">,</span> <span class="n">stream</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
+    <span class="k">if</span> <span class="n">chunk</span><span class="o">.</span><span class="n">choices</span><span class="p">:</span>
+        <span class="nb">print</span><span class="p">(</span><span class="n">chunk</span><span class="o">.</span><span class="n">choices</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">delta</span><span class="o">.</span><span class="n">content</span> <span class="ow">or</span> <span class="s2">&quot;&quot;</span><span class="p">,</span> <span class="n">end</span><span class="o">=</span><span class="s2">&quot;&quot;</span><span class="p">)</span>
+
+<span class="c1"># Chatbot memory</span>
+<span class="n">messages</span> <span class="o">=</span> <span class="p">[</span><span class="n">system</span><span class="p">]</span> <span class="o">+</span> <span class="n">history</span> <span class="o">+</span> <span class="p">[</span><span class="n">new_message</span><span class="p">]</span>
+
+<span class="c1"># Free local model</span>
+<span class="n">client</span> <span class="o">=</span> <span class="n">OpenAI</span><span class="p">(</span><span class="n">base_url</span><span class="o">=</span><span class="s2">&quot;http://localhost:11434/v1&quot;</span><span class="p">,</span> <span class="n">api_key</span><span class="o">=</span><span class="s2">&quot;ollama&quot;</span><span class="p">)</span>
+
+<span class="c1"># Typed output</span>
+<span class="n">client</span><span class="o">.</span><span class="n">chat</span><span class="o">.</span><span class="n">completions</span><span class="o">.</span><span class="n">parse</span><span class="p">(</span><span class="n">model</span><span class="o">=</span><span class="n">MODEL</span><span class="p">,</span> <span class="n">messages</span><span class="o">=</span><span class="n">messages</span><span class="p">,</span> <span class="n">response_format</span><span class="o">=</span><span class="n">MyPydanticModel</span><span class="p">)</span>
+
+<span class="c1"># Tools with gpt-6-luna</span>
+<span class="n">client</span><span class="o">.</span><span class="n">chat</span><span class="o">.</span><span class="n">completions</span><span class="o">.</span><span class="n">create</span><span class="p">(</span><span class="n">model</span><span class="o">=</span><span class="s2">&quot;gpt-6-luna&quot;</span><span class="p">,</span> <span class="n">messages</span><span class="o">=</span><span class="n">messages</span><span class="p">,</span> <span class="n">tools</span><span class="o">=</span><span class="n">tools</span><span class="p">,</span> <span class="n">reasoning_effort</span><span class="o">=</span><span class="s2">&quot;none&quot;</span><span class="p">)</span>
+</code></pre></div>
+
+<h2 id="exercises--5-are-you-ready-for-week-3">5. Are you ready for Week 3?</h2>
+<p>You should be able to say yes to these:</p>
+<ol>
+<li>I can write a streaming call from memory.</li>
+<li>I can explain why a chatbot "remembers".</li>
+<li>I can draw the tool loop on paper.</li>
+<li>I've built one small app of my own, not the airline.</li>
+<li>I know what each call costs.</li>
+</ol>
+<p>Missing one? Go back to that station first. The later weeks use all five.</p>
+<div class="quiz"><p class="quiz-h">Quick quiz</p>
+<div class="q" data-correct="0"><p class="qt">The company's return policy changes every month. What fits best?</p><div class="opts">
+<button class="opt" type="button" data-i="0">RAG</button>
+<button class="opt" type="button" data-i="1">Fine-tuning</button>
+<button class="opt" type="button" data-i="2">A higher temperature</button>
+</div><p class="exp" hidden>Facts that change belong in documents you look up.</p></div>
+<div class="q" data-correct="1"><p class="qt">Streaming with tools: how do the tool arguments arrive?</p><div class="opts">
+<button class="opt" type="button" data-i="0">All at once</button>
+<button class="opt" type="button" data-i="1">In small pieces that you join together</button>
+<button class="opt" type="button" data-i="2">As a Python dict</button>
+</div><p class="exp" hidden>Join the strings, then <code>json.loads</code>.</p></div>
+<div class="q" data-correct="1"><p class="qt">What's the first thing to do when your provider retires a model?</p><div class="opts">
+<button class="opt" type="button" data-i="0">Rewrite the app</button>
+<button class="opt" type="button" data-i="1">Change the name in one place and run your evals</button>
+<button class="opt" type="button" data-i="2">Wait</button>
+</div><p class="exp" hidden>Evals tell you what the new model does differently.</p></div>
+</div>
+<div class="box remember">
+<p class="box-t">Remember</p>
+<ul>
+<li>Keep a <strong>client and its model name together</strong>.</li>
+<li>Streaming + tools: collect the pieces, then run.</li>
+<li>Try <strong>prompting → RAG → fine-tuning</strong>, in that order.</li>
+<li>Next: Week 3, open models on Google Colab.</li>
+</ul>
+</div>
